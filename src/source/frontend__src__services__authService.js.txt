@@ -1,0 +1,49 @@
+import api, { fetchCsrfToken, refreshSession, setAccessToken } from './api';
+
+/*
+ * All authentication API calls live here, so components never talk to
+ * Axios directly. Each function returns the response data.
+ *
+ * `skipAuthRefresh: true` tells the response interceptor not to try a
+ * token refresh when these endpoints return 401: a wrong password at login
+ * is a real error, not an expired session.
+ */
+
+// GET /api/csrf/  ->  { csrfToken }
+// Sets the csrftoken cookie and keeps the token in memory (see api.js).
+export function initializeCSRF() {
+  return fetchCsrfToken();
+}
+
+// POST /api/register/  ->  { message, user }
+// Registration does not log the user in and returns no tokens.
+export async function registerUser(userData) {
+  const response = await api.post('register/', userData, { skipAuthRefresh: true });
+  return response.data;
+}
+
+// POST /api/login/  ->  { message, access, user }
+// The refresh token arrives as an HttpOnly cookie that JavaScript cannot read.
+export async function loginUser(credentials) {
+  const response = await api.post('login/', credentials, { skipAuthRefresh: true });
+  setAccessToken(response.data.access);
+  return response.data;
+}
+
+// POST /api/token/refresh/  ->  { access, user }
+// The browser sends the refresh cookie automatically. Shared with the
+// interceptor, so concurrent callers never send two refresh requests.
+export function refreshAccessToken() {
+  return refreshSession();
+}
+
+// POST /api/logout/  ->  { message }
+// Django blacklists the refresh token and deletes the cookie.
+// If the request fails, this throws and the access token is kept: the
+// browser still has a valid refresh cookie, so the user is still logged in.
+export async function logoutUser() {
+  const response = await api.post('logout/', null, { skipAuthRefresh: true });
+  // Forget the access token only after the server confirmed the logout.
+  setAccessToken(null);
+  return response.data;
+}

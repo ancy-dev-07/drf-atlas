@@ -1,0 +1,240 @@
+import axios from 'axios';
+
+/*
+ * One Axios instance for every API call in the app.
+ *
+ * withCredentials: true tells the browser to send and accept cookies on
+ * requests to the API (a different origin: localhost:8000 vs localhost:5173).
+ * Without it, the HttpOnly refresh cookie and the csrftoken cookie would
+ * never reach Django.
+ *
+ * We deliberately do NOT set a default Content-Type. Axios picks the right
+ * one per request: application/json for plain objects, and
+ * multipart/form-data (with the required boundary) for FormData uploads.
+ */
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+});
+
+// Shown when a request gets no answer at all (backend stopped, wrong URL...).
+export const SERVER_UNREACHABLE_MESSAGE =
+  `Cannot reach the server at ${API_BASE_URL}. Is the Django backend running?`;
+
+/*
+ * In-memory values. They live only in this JavaScript module, so they are
+ * lost when the page reloads (that is intended: on reload we ask the backend
+ * for a new access token using the HttpOnly refresh cookie).
+ * Nothing here is ever written to localStorage or sessionStorage.
+ *
+ * This is the ONLY place the access token is stored. AuthContext keeps the
+ * user (who is logged in); this module keeps the token (what proves it).
+ */
+let accessToken = null;
+let csrfToken = null;
+
+export function setAccessToken(token) {
+  accessToken = token;
+}
+
+/*
+ * AuthContext registers two callbacks here, so the interceptor (which is
+ * not a React component and cannot use hooks) can tell React when the
+ * session changes in the background.
+ */
+let sessionHandlers = {
+  onRefreshed: () => {},
+  onExpired: () => {},
+};
+
+export function setSessionHandlers(handlers) {
+  sessionHandlers = handlers;
+}
+
+// ---------------------------------------------------------------------
+// CSRF token
+// ---------------------------------------------------------------------
+
+// GET /api/csrf/  ->  { csrfToken }
+// Django also sets the csrftoken cookie. We keep the token in memory and
+// send it back in the X-CSRFToken header.
+export async function fetchCsrfToken() {
+  const response = await api.get('csrf/', { skipAuthRefresh: true });
+  csrfToken = response.data.csrfToken;
+  return csrfToken;
+}
+
+// True for Django's CSRF rejections, e.g. "CSRF Failed: CSRF cookie not set."
+function isCsrfFailure(error) {
+  const detail = error.response?.data?.detail;
+  return (
+    error.response?.status === 403 &&
+    typeof detail === 'string' &&
+    detail.startsWith('CSRF Failed')
+  );
+}
+
+// ---------------------------------------------------------------------
+// Request interceptor: add the access token and the CSRF token
+// ---------------------------------------------------------------------
+
+const UNSAFE_METHODS = ['post', 'put', 'patch', 'delete'];
+
+api.interceptors.request.use((config) => {
+  // Protected endpoints read the access token from this header.
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  // Django checks the CSRF token on login, refresh and logout. Sending it on
+  // every state-changing request is harmless and keeps this rule simple.
+  const method = (config.method || 'get').toLowerCase();
+  if (csrfToken && UNSAFE_METHODS.includes(method)) {
+    config.headers['X-CSRFToken'] = csrfToken;
+  }
+
+  return config;
+});
+
+// ---------------------------------------------------------------------
+// Refreshing the access token (single-flight, with one cross-tab retry)
+// ---------------------------------------------------------------------
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function requestNewAccessToken() {
+  try {
+    return await api.post('token/refresh/', null, { skipAuthRefresh: true });
+  } catch (error) {
+    // Another browser tab may have used (and rotated) the same refresh token
+    // a moment ago. Its response stores the NEW cookie in the browser, so we
+    // wait briefly and try exactly once more; the browser then sends the new
+    // cookie. ("refresh_token_missing" means not logged in: no retry.)
+    if (error.response?.data?.code === 'refresh_token_invalid') {
+      await wait(1000);
+      return api.post('token/refresh/', null, { skipAuthRefresh: true });
+    }
+    throw error;
+  }
+}
+
+/*
+ * With refresh-token rotation, each refresh token works only ONCE. If two
+ * refresh requests were sent at the same time from this tab, the second
+ * would use an already-blacklisted token and fail. So every caller shares
+ * one promise: the first caller starts the request, everyone else waits for
+ * the same one.
+ */
+let refreshPromise = null;
+
+export function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = requestNewAccessToken()
+      .then((response) => {
+        setAccessToken(response.data.access);
+        return response.data; // { access, user }
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+// ---------------------------------------------------------------------
+// Response interceptor: recover from CSRF failures and expired tokens
+// ---------------------------------------------------------------------
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    const status = error.response?.status;
+
+    // 1. CSRF failure (for example the csrftoken cookie was deleted):
+    //    get a fresh CSRF token and retry the request exactly once.
+    if (isCsrfFailure(error) && originalRequest && !originalRequest._csrfRetry) {
+      originalRequest._csrfRetry = true;
+      try {
+        await fetchCsrfToken();
+      } catch {
+        return Promise.reject(error);
+      }
+      // The request interceptor adds the NEW X-CSRFToken when we resend it.
+      return api(originalRequest);
+    }
+
+    // 2. Expired access token: refresh once, then retry.
+    const shouldTryRefresh =
+      status === 401 &&
+      originalRequest &&
+      !originalRequest.skipAuthRefresh && // auth endpoints handle their own 401s
+      !originalRequest._retry; // never retry the same request twice (no loops)
+
+    if (!shouldTryRefresh) {
+      return Promise.reject(error);
+    }
+
+    originalRequest._retry = true;
+
+    try {
+      const data = await refreshSession();
+      sessionHandlers.onRefreshed(data);
+      // The request interceptor adds the NEW access token when we resend it.
+      return api(originalRequest);
+    } catch (refreshError) {
+      // Refresh token missing, expired or blacklisted: the session is over.
+      setAccessToken(null);
+      sessionHandlers.onExpired();
+      return Promise.reject(refreshError);
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// Turning API errors into readable messages
+// ---------------------------------------------------------------------
+
+/*
+ * The backend returns errors in three shapes:
+ *   { "error": "Invalid username or password" }     (login, refresh)
+ *   { "detail": "CSRF Failed: CSRF token missing." } (DRF / CSRF errors)
+ *   { "email": ["This field is required."], ... }    (validation errors)
+ */
+export function getErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
+  if (!error.response) {
+    return SERVER_UNREACHABLE_MESSAGE;
+  }
+
+  const data = error.response.data;
+
+  if (data && typeof data === 'object') {
+    if (typeof data.error === 'string') return data.error;
+    if (typeof data.detail === 'string') return data.detail;
+  }
+
+  return fallback;
+}
+
+/* Field errors from a 400 validation response, e.g. { email: ['...'] }. */
+export function getFieldErrors(error) {
+  const data = error.response?.data;
+
+  if (error.response?.status !== 400 || !data || typeof data !== 'object') {
+    return {};
+  }
+
+  const fieldErrors = {};
+  for (const [field, messages] of Object.entries(data)) {
+    if (Array.isArray(messages)) {
+      fieldErrors[field] = messages.join(' ');
+    }
+  }
+  return fieldErrors;
+}
+
+export default api;

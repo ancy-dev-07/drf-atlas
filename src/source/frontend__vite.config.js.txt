@@ -1,0 +1,15 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    // The Django backend only trusts http://localhost:5173 (CORS and CSRF).
+    // strictPort stops Vite from silently moving to 5174 if 5173 is busy,
+    // which would make every login fail with confusing CORS errors.
+    host: 'localhost',
+    port: 5173,
+    strictPort: true,
+  },
+})

@@ -1,0 +1,68 @@
+import { useContext, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
+import { getErrorMessage } from '../services/api';
+
+function Navbar() {
+  const { user, isAuthenticated, isLoading, logout } = useContext(AuthContext);
+  const navigate = useNavigate();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    setLogoutError('');
+    try {
+      await logout();
+      // The "You have been logged out." message comes from AuthContext.
+      navigate('/login', { replace: true });
+    } catch (error) {
+      // The server did not confirm the logout, so the session is still active.
+      setLogoutError(`Could not log out: ${getErrorMessage(error)} You are still logged in.`);
+    }
+    setIsLoggingOut(false);
+  }
+
+  return (
+    <header className="navbar">
+      <Link to={isAuthenticated ? '/dashboard' : '/login'} className="navbar-brand">
+        Product Manager
+      </Link>
+
+      {!isLoading && (
+        <nav className="navbar-links">
+          {isAuthenticated ? (
+            <>
+              <Link to="/dashboard">Dashboard</Link>
+              <Link to="/products">Products</Link>
+
+              <span className="navbar-user" title={user?.email}>
+                Signed in as <strong>{user?.username}</strong>
+              </span>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+              >
+                {isLoggingOut ? 'Logging out…' : 'Log out'}
+              </button>
+
+              {logoutError && (
+                <span className="navbar-error" role="alert">{logoutError}</span>
+              )}
+            </>
+          ) : (
+            <>
+              <Link to="/login">Log in</Link>
+              <Link to="/register">Register</Link>
+            </>
+          )}
+        </nav>
+      )}
+    </header>
+  );
+}
+
+export default Navbar;

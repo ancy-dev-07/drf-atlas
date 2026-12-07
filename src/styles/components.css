@@ -90,6 +90,14 @@
 .callout.danger { --c: var(--danger); --c-bg: var(--danger-bg); }
 .callout.impl { --c: var(--accent); --c-bg: var(--accent-soft); }
 .callout.future { --c: var(--brass); --c-bg: var(--brass-soft); }
+.callout.analogy { --c: var(--note); --c-bg: var(--note-bg); }
+.callout.mistake { --c: var(--warn); --c-bg: var(--warn-bg); }
+
+/* ---------- Flow chain: A → B → C ---------- */
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; margin: 14px 0 20px; padding: 0; list-style: none; font-size: 0.86rem; }
+.chain li { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.chain li span { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 3px 9px; background: var(--bg-sunken); color: var(--text); white-space: nowrap; }
+.chain li:not(:last-child)::after { content: '→'; color: var(--text-soft); padding: 0 2px; }
 
 /* ---------- Tables ---------- */
 .table-wrap { margin: 18px 0 24px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); -webkit-overflow-scrolling: touch; }

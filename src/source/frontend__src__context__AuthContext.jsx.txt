@@ -1,0 +1,124 @@
+import { createContext, useEffect, useRef, useState } from 'react';
+import { SERVER_UNREACHABLE_MESSAGE, setSessionHandlers } from '../services/api';
+import {
+  initializeCSRF,
+  loginUser,
+  logoutUser,
+  refreshAccessToken,
+  registerUser,
+} from '../services/authService';
+
+/*
+ * The context object. Components read it with:
+ *   const { user, login, logout } = useContext(AuthContext);
+ */
+// (This comment stops a development-only warning about exporting
+// something that is not a component from a component file.)
+// eslint-disable-next-line react-refresh/only-export-components
+export const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  // The logged-in user ({ id, username, email }) or null.
+  // The access token itself is kept in memory in services/api.js only.
+  const [user, setUser] = useState(null);
+
+  // true until we know whether the user is logged in (on startup / reload).
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Shown on the login page if the backend cannot be reached at startup.
+  const [initError, setInitError] = useState('');
+
+  // A short message for the login page, e.g. "You have been logged out."
+  const [notice, setNotice] = useState('');
+
+  // React StrictMode runs effects twice in development. This ref remembers
+  // that we already started restoring the session, so we never send two
+  // refresh requests at once (with token rotation, the second would fail).
+  const hasStartedRestore = useRef(false);
+
+  // Let the Axios interceptor (which cannot use hooks) update React state
+  // when it refreshes the token in the background, or when refreshing fails.
+  useEffect(() => {
+    setSessionHandlers({
+      onRefreshed: (data) => {
+        setUser(data.user);
+      },
+      onExpired: () => {
+        setUser(null);
+        setNotice('Your session has expired. Please log in again.');
+      },
+    });
+  }, []);
+
+  // On startup and on every page reload: try to restore the session.
+  useEffect(() => {
+    if (hasStartedRestore.current) {
+      return;
+    }
+    hasStartedRestore.current = true;
+
+    async function restoreSession() {
+      try {
+        // 1. Get a CSRF token (the refresh request needs it).
+        await initializeCSRF();
+      } catch {
+        // Even /csrf/ failed: the backend is probably not running.
+        setInitError(SERVER_UNREACHABLE_MESSAGE);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        // 2. Ask for a new access token using the HttpOnly refresh cookie.
+        //    (api.js stores the token; we keep the user.)
+        const data = await refreshAccessToken();
+        setUser(data.user);
+      } catch {
+        // No valid refresh cookie: the user simply starts logged out.
+      }
+
+      setIsLoading(false);
+    }
+
+    restoreSession();
+  }, []);
+
+  async function login(credentials) {
+    // Login is CSRF-protected, so make sure we have a token first.
+    await initializeCSRF();
+    const data = await loginUser(credentials); // api.js stores the access token
+    setUser(data.user);
+    setInitError('');
+    setNotice('');
+    return data;
+  }
+
+  async function register(userData) {
+    // Registration only creates the account; the user logs in afterwards.
+    const data = await registerUser(userData);
+    setNotice('Account created. Please log in.');
+    return data;
+  }
+
+  async function logout() {
+    // If the server does not confirm the logout, logoutUser() throws and we
+    // change nothing: the refresh cookie is still valid, so the user IS still
+    // logged in (a page reload would restore the session). Navbar shows the error.
+    await logoutUser();
+    setUser(null);
+    setNotice('You have been logged out.');
+  }
+
+  const value = {
+    user,
+    isAuthenticated: Boolean(user),
+    isLoading,
+    initError,
+    notice,
+    login,
+    register,
+    logout,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}

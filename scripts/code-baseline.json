@@ -1,0 +1,662 @@
+[
+ {
+  "page": "getting-started/installation",
+  "code": "python --version\n# Python 3.14.3"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "python -m venv venv"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "venv\\Scripts\\Activate.ps1"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "source venv/bin/activate"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "pip install django==6.1.3 djangorestframework==3.18.3 djangorestframework-simplejwt==5.5.1 pillow==13.0.0 django-cors-headers==4.9.0"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "cd backend"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "python manage.py migrate"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "python manage.py createsuperuser"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "python manage.py runserver"
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "Watching for file changes with StatReloader\nPerforming system checks...\n\nSystem check identified no issues (0 silenced).\nNovember 22, 2026 - 19:59:24\nDjango version 6.1.3, using settings 'config.settings'\nStarting WSGI development server at http://127.0.0.1:8000/\nQuit the server with CTRL-BREAK.\n\nWARNING: This is a development server. Do not use it in a production setting."
+ },
+ {
+  "page": "getting-started/installation",
+  "code": "{\n  \"detail\": \"Authentication credentials were not provided.\"\n}"
+ },
+ {
+  "page": "getting-started/project-structure",
+  "code": "django_rest_crud_slide/\n├── manage.py  # stray file, points to backend.settings (unused)\n├── venv/  # virtual environment\n├── frontend/  # React frontend (separate project)\n├── drf-atlas/  # this documentation site\n└── backend/  # the Django project root\n    ├── manage.py  # use this one\n    ├── db.sqlite3  # SQLite database\n    ├── media/\n    │   └── products/  # uploaded images (MEDIA_ROOT/products)\n    ├── config/  # project package\n    │   ├── settings.py  # apps, DRF, JWT and media settings\n    │   ├── urls.py  # root URLconf: admin/, api/, media\n    │   ├── asgi.py\n    │   └── wsgi.py\n    └── products/  # the app\n        ├── models.py  # Product model\n        ├── serializers.py  # RegisterSerializer, ProductSerializer\n        ├── views.py  # all @api_view functions\n        ├── urls.py  # every /api/ route\n        ├── admin.py  # registers Product in the admin\n        ├── apps.py\n        ├── tests.py  # empty placeholder\n        └── migrations/0001_initial.py"
+ },
+ {
+  "page": "core-concepts/django-vs-drf",
+  "code": "@api_view(['GET'])\n@permission_classes([IsAuthenticated])\ndef get_product(request, pk):\n\n    product = get_object_or_404(Product, id=pk)\n\n    serializer = ProductSerializer(product)\n\n    return Response(\n        {\n            \"message\": \"Product retrieved successfully\",\n            \"data\": serializer.data\n        },\n        status=status.HTTP_200_OK\n    )"
+ },
+ {
+  "page": "core-concepts/http",
+  "code": "GET /api/products/1/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer eyJhbGciOiJIUzI1NiIs...\n\nHTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"message\": \"Product retrieved successfully\", \"data\": {\"id\": 1, \"name\": \"Wireless Mouse\", ...}}"
+ },
+ {
+  "page": "core-concepts/http",
+  "code": "{\n  \"id\": 1,\n  \"name\": \"Wireless Mouse\",\n  \"description\": \"Ergonomic 2.4 GHz wireless mouse\",\n  \"price\": \"25.99\",\n  \"image\": \"/media/products/mouse.png\",\n  \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n}"
+ },
+ {
+  "page": "core-concepts/serializers-and-views",
+  "code": "{\n    'name': 'Wireless Mouse',\n    'description': 'Ergonomic 2.4 GHz wireless mouse',\n    'price': Decimal('25.99'),\n    'image': <InMemoryUploadedFile: mouse.png (image/png)>\n}"
+ },
+ {
+  "page": "core-concepts/serializers-and-views",
+  "code": "# 1. Create: only incoming data  →  save() calls create()\nProductSerializer(data=request.data)\n\n# 2. Read: only an instance (or a queryset with many=True)  →  use .data\nProductSerializer(product)\nProductSerializer(products, many=True)\n\n# 3. Update: instance + data  →  save() calls update()\nProductSerializer(product, data=request.data, partial=partial)"
+ },
+ {
+  "page": "core-concepts/serializers-and-views",
+  "code": "@api_view(['POST'])\n@permission_classes([IsAuthenticated])\n@parser_classes([MultiPartParser, FormParser])\ndef create_product(request):\n\n    serializer = ProductSerializer(data=request.data)\n\n    if serializer.is_valid():\n        serializer.save()\n\n        return Response(\n            {\n                \"message\": \"Product created successfully\",\n                \"data\": serializer.data\n            },\n            status=status.HTTP_201_CREATED\n        )\n\n    return Response(\n        serializer.errors,\n        status=status.HTTP_400_BAD_REQUEST\n    )"
+ },
+ {
+  "page": "core-concepts/auth-vs-authz",
+  "code": "REST_FRAMEWORK = {\n    # Protected endpoints read the access token from\n    # the \"Authorization: Bearer <token>\" header.\n    'DEFAULT_AUTHENTICATION_CLASSES': (\n        'rest_framework_simplejwt.authentication.JWTAuthentication',\n    ),\n    # Every endpoint requires login unless the view says otherwise.\n    'DEFAULT_PERMISSION_CLASSES': (\n        'rest_framework.permissions.IsAuthenticated',\n    ),\n    # Rate limits for views that use ScopedRateThrottle.\n    # 'login': at most 5 login attempts per minute from one IP address.\n    'DEFAULT_THROTTLE_RATES': {\n        'login': '5/minute',\n    },\n}"
+ },
+ {
+  "page": "backend/project-and-app",
+  "code": "pip install django djangorestframework djangorestframework-simplejwt pillow django-cors-headers"
+ },
+ {
+  "page": "backend/project-and-app",
+  "code": "mkdir backend\ncd backend\ndjango-admin startproject config ."
+ },
+ {
+  "page": "backend/project-and-app",
+  "code": "python manage.py startapp products"
+ },
+ {
+  "page": "backend/project-and-app",
+  "code": "from django.apps import AppConfig\n\n\nclass ProductsConfig(AppConfig):\n    name = 'products'"
+ },
+ {
+  "page": "backend/settings",
+  "code": "INSTALLED_APPS = [\n    'django.contrib.admin',\n    'django.contrib.auth',\n    \n    'django.contrib.contenttypes',\n    'django.contrib.sessions',\n    'django.contrib.messages',\n    'django.contrib.staticfiles',\n    # Third-party apps\n    'rest_framework',\n     'corsheaders',\n\n    # Local apps\n    'products',\n       'rest_framework_simplejwt.token_blacklist',\n\n]"
+ },
+ {
+  "page": "backend/settings",
+  "code": "MIDDLEWARE = [\n    'django.middleware.security.SecurityMiddleware',\n    'django.contrib.sessions.middleware.SessionMiddleware',\n       'corsheaders.middleware.CorsMiddleware',\n\n    'django.middleware.common.CommonMiddleware',\n    'django.middleware.csrf.CsrfViewMiddleware',\n    'django.contrib.auth.middleware.AuthenticationMiddleware',\n    'django.contrib.messages.middleware.MessageMiddleware',\n    'django.middleware.clickjacking.XFrameOptionsMiddleware',\n]"
+ },
+ {
+  "page": "backend/settings",
+  "code": "MEDIA_URL = '/media/'\nMEDIA_ROOT = BASE_DIR / 'media'"
+ },
+ {
+  "page": "backend/settings",
+  "code": "DATABASES = {\n    'default': {\n        'ENGINE': 'django.db.backends.sqlite3',\n        'NAME': BASE_DIR / 'db.sqlite3',\n    }\n}"
+ },
+ {
+  "page": "backend/product-model",
+  "code": "from django.db import models\n\n\nclass Product(models.Model):\n    name = models.CharField(max_length=100)\n    description = models.TextField()\n    price = models.DecimalField(max_digits=10, decimal_places=2)\n    image = models.ImageField(upload_to='products/')\n    created_at = models.DateTimeField(auto_now_add=True)\n\n    def __str__(self):\n        return self.name"
+ },
+ {
+  "page": "backend/product-model",
+  "code": "python manage.py makemigrations\npython manage.py migrate"
+ },
+ {
+  "page": "backend/product-model",
+  "code": "Migrations for 'products':\n  products\\migrations\\0001_initial.py\n    + Create model Product"
+ },
+ {
+  "page": "backend/product-model",
+  "code": "# Generated by Django 6.1.3 on 2026-11-21 14:34\n\nfrom django.db import migrations, models\n\n\nclass Migration(migrations.Migration):\n\n    initial = True\n\n    dependencies = [\n    ]\n\n    operations = [\n        migrations.CreateModel(\n            name='Product',\n            fields=[\n                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),\n                ('name', models.CharField(max_length=100)),\n                ('description', models.TextField()),\n                ('price', models.DecimalField(decimal_places=2, max_digits=10)),\n                ('image', models.ImageField(upload_to='products/')),\n                ('created_at', models.DateTimeField(auto_now_add=True)),\n            ],\n        ),\n    ]"
+ },
+ {
+  "page": "backend/product-model",
+  "code": "Operations to perform:\n  Apply all migrations: admin, auth, contenttypes, products, sessions, token_blacklist\nRunning migrations:\n  Applying contenttypes.0001_initial... OK\n  Applying auth.0001_initial... OK\n  ...\n  Applying products.0001_initial... OK\n  Applying sessions.0001_initial... OK\n  Applying token_blacklist.0001_initial... OK\n  ...\n  Applying token_blacklist.0013_alter_blacklistedtoken_options_and_more... OK"
+ },
+ {
+  "page": "backend/product-model",
+  "code": "from django.contrib import admin\nfrom .models import Product\n\nadmin.site.register(Product)"
+ },
+ {
+  "page": "backend/serializers",
+  "code": "from rest_framework import serializers\nfrom rest_framework.validators import UniqueValidator\nfrom .models import Product\n\nfrom django.contrib.auth.models import User\nfrom django.contrib.auth.password_validation import validate_password\nfrom django.core.exceptions import ValidationError as DjangoValidationError"
+ },
+ {
+  "page": "backend/serializers",
+  "code": "class ProductSerializer(serializers.ModelSerializer):\n\n    class Meta:\n        model = Product\n        fields = '__all__'\n\n    def validate_image(self, value):\n\n        # Check image size (maximum 2 MB)\n        if value.size > 2 * 1024 * 1024:\n            raise serializers.ValidationError(\n                \"Image size should not exceed 2 MB\"\n            )\n\n        # Check image extension\n        allowed_extensions = ['jpg', 'jpeg', 'png']\n\n        extension = value.name.split('.')[-1].lower()\n\n        if extension not in allowed_extensions:\n            raise serializers.ValidationError(\n                \"Only JPG, JPEG and PNG images are allowed\"\n            )\n\n        return value"
+ },
+ {
+  "page": "backend/serializers",
+  "code": "if value.size > 2 * 1024 * 1024:\n    raise serializers.ValidationError(\n        \"Image size should not exceed 2 MB\"\n    )"
+ },
+ {
+  "page": "backend/serializers",
+  "code": "allowed_extensions = ['jpg', 'jpeg', 'png']\nextension = value.name.split('.')[-1].lower()"
+ },
+ {
+  "page": "backend/views",
+  "code": "from django.conf import settings\nfrom django.contrib.auth import authenticate\nfrom django.contrib.auth.models import User\nfrom django.core.exceptions import ObjectDoesNotExist\nfrom django.middleware.csrf import CsrfViewMiddleware, get_token\nfrom django.shortcuts import get_object_or_404\n\nfrom rest_framework import status\nfrom rest_framework.decorators import (\n    api_view,\n    authentication_classes,\n    parser_classes,\n    permission_classes,\n    throttle_classes,\n    throttle_scope,\n)\nfrom rest_framework.exceptions import AuthenticationFailed, PermissionDenied\nfrom rest_framework.parsers import FormParser, MultiPartParser\nfrom rest_framework.permissions import AllowAny, IsAuthenticated\nfrom rest_framework.response import Response\nfrom rest_framework.throttling import ScopedRateThrottle\n\nfrom rest_framework_simplejwt.exceptions import TokenError\nfrom rest_framework_simplejwt.serializers import TokenRefreshSerializer\nfrom rest_framework_simplejwt.tokens import AccessToken, RefreshToken\n\nfrom .models import Product\nfrom .serializers import ProductSerializer, RegisterSerializer"
+ },
+ {
+  "page": "backend/urls",
+  "code": "from django.contrib import admin\nfrom django.urls import path, include\nfrom django.conf import settings\nfrom django.conf.urls.static import static\n\nurlpatterns = [\n    path('admin/', admin.site.urls),\n    path('api/', include('products.urls')),\n]\n\nif settings.DEBUG:\n    urlpatterns += static(\n        settings.MEDIA_URL,\n        document_root=settings.MEDIA_ROOT\n    )"
+ },
+ {
+  "page": "backend/urls",
+  "code": "from django.urls import path\n\nfrom .views import (\n    # Authentication\n    get_csrf_token,\n    register,\n    login,\n    refresh_access_token,\n    logout,\n    # Products\n    create_product,\n    get_products,\n    get_product,\n    update_product,\n    delete_product,\n)\n\nurlpatterns = [\n    # Authentication\n    path('csrf/', get_csrf_token, name='csrf'),\n    path('register/', register, name='register'),\n    path('login/', login, name='login'),\n    path('token/refresh/', refresh_access_token, name='token_refresh'),\n    path('logout/', logout, name='logout'),\n\n    # Products (unchanged)\n    path('products/create/', create_product, name='create_product'),\n    path('products/', get_products, name='get_products'),\n    path('products/<int:pk>/', get_product, name='get_product'),\n    path('products/<int:pk>/update/', update_product, name='update_product'),\n    path('products/<int:pk>/delete/', delete_product, name='delete_product'),\n]"
+ },
+ {
+  "page": "authentication/settings",
+  "code": "AUTH_PASSWORD_VALIDATORS = [\n    {\n        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',\n    },\n    {\n        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',\n    },\n    {\n        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',\n    },\n    {\n        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',\n    },\n]"
+ },
+ {
+  "page": "authentication/settings",
+  "code": "from datetime import timedelta"
+ },
+ {
+  "page": "authentication/settings",
+  "code": "SIMPLE_JWT = {\n    # Short-lived: sent with every request, kept only in React memory.\n    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10),\n\n    # Long-lived: kept in an HttpOnly cookie, used only to get new access tokens.\n    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),\n\n    # Every refresh returns a NEW refresh token...\n    'ROTATE_REFRESH_TOKENS': True,\n\n    # ...and blacklists the old one, so each refresh token works only once.\n    'BLACKLIST_AFTER_ROTATION': True,\n}"
+ },
+ {
+  "page": "authentication/settings",
+  "code": "CORS_ALLOWED_ORIGINS = [\n    'http://localhost:5173',\n]\n\n# Allow the browser to send and receive cookies on cross-origin requests\n# (Axios must also use withCredentials: true).\nCORS_ALLOW_CREDENTIALS = True"
+ },
+ {
+  "page": "authentication/settings",
+  "code": "CSRF_TRUSTED_ORIGINS = [\n    'http://localhost:5173',\n]\n\nCSRF_COOKIE_SAMESITE = 'Lax'\nCSRF_COOKIE_SECURE = False      # True in production (HTTPS only)"
+ },
+ {
+  "page": "authentication/settings",
+  "code": "REFRESH_COOKIE_NAME = 'refresh_token'\nREFRESH_COOKIE_HTTPONLY = True   # JavaScript cannot read it\nREFRESH_COOKIE_SECURE = False    # True in production (HTTPS only)\nREFRESH_COOKIE_SAMESITE = 'Lax'  # not sent on cross-site requests\nREFRESH_COOKIE_PATH = '/api/'    # sent only to /api/... URLs\n\n# The cookie lives exactly as long as the refresh token inside it.\nREFRESH_COOKIE_MAX_AGE = int(SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())"
+ },
+ {
+  "page": "authentication/registration",
+  "code": "class RegisterSerializer(serializers.ModelSerializer):\n\n    # Declared explicitly so that email is required and unique.\n    # (On Django's User model, email is optional and not unique.)\n    email = serializers.EmailField(\n        required=True,\n        validators=[\n            UniqueValidator(\n                queryset=User.objects.all(),\n                lookup='iexact',\n                message=\"A user with that email already exists.\"\n            )\n        ]\n    )\n\n    password = serializers.CharField(\n        write_only=True\n    )\n\n    class Meta:\n        model = User\n        fields = ['id', 'username', 'email', 'password']\n\n    def validate(self, attrs):\n        # Run Django's AUTH_PASSWORD_VALIDATORS (minimum length, too common,\n        # all numeric, too similar to the username or email).\n        user = User(username=attrs.get('username'), email=attrs.get('email'))\n\n        try:\n            validate_password(attrs['password'], user=user)\n        except DjangoValidationError as error:\n            raise serializers.ValidationError({'password': list(error.messages)})\n\n        return attrs\n\n    def create(self, validated_data):\n        user = User.objects.create_user(\n            username=validated_data['username'],\n            email=validated_data['email'],\n            password=validated_data['password']\n        )\n        return user"
+ },
+ {
+  "page": "authentication/registration",
+  "code": "@api_view(['POST'])\n@authentication_classes([])\n@permission_classes([AllowAny])\ndef register(request):\n\n    serializer = RegisterSerializer(data=request.data)\n\n    if serializer.is_valid():\n        serializer.save()\n\n        return Response(\n            {\n                \"message\": \"User registered successfully\",\n                \"user\": serializer.data\n            },\n            status=status.HTTP_201_CREATED\n        )\n\n    return Response(\n        serializer.errors,\n        status=status.HTTP_400_BAD_REQUEST\n    )"
+ },
+ {
+  "page": "authentication/registration",
+  "code": "{\n  \"email\": [\n    \"A user with that email already exists.\"\n  ],\n  \"password\": [\n    \"This password is too short. It must contain at least 8 characters.\"\n  ]\n}"
+ },
+ {
+  "page": "authentication/csrf-and-cookies",
+  "code": "class CSRFCheck(CsrfViewMiddleware):\n    \"\"\"Django's CSRF middleware, changed to return the failure reason\n    as text instead of building an HTML 403 page.\"\"\"\n\n    def _reject(self, request, reason):\n        return reason"
+ },
+ {
+  "page": "authentication/csrf-and-cookies",
+  "code": "def enforce_csrf(request):\n    \"\"\"Raise a 403 error unless the request carries a valid CSRF token.\"\"\"\n    check = CSRFCheck(lambda req: None)\n    check.process_request(request)\n    reason = check.process_view(request, None, (), {})\n    if reason:\n        raise PermissionDenied(f\"CSRF Failed: {reason}\")"
+ },
+ {
+  "page": "authentication/csrf-and-cookies",
+  "code": "@api_view(['GET'])\n@authentication_classes([])\n@permission_classes([AllowAny])\ndef get_csrf_token(request):\n    \"\"\"Set the csrftoken cookie and return the same token in JSON.\"\"\"\n    token = get_token(request)\n    return Response({\"csrfToken\": token}, status=status.HTTP_200_OK)"
+ },
+ {
+  "page": "authentication/csrf-and-cookies",
+  "code": "def set_refresh_cookie(response, refresh_token):\n    \"\"\"Store the refresh token in an HttpOnly cookie.\"\"\"\n    response.set_cookie(\n        key=settings.REFRESH_COOKIE_NAME,\n        value=refresh_token,\n        max_age=settings.REFRESH_COOKIE_MAX_AGE,\n        httponly=settings.REFRESH_COOKIE_HTTPONLY,\n        secure=settings.REFRESH_COOKIE_SECURE,\n        samesite=settings.REFRESH_COOKIE_SAMESITE,\n        path=settings.REFRESH_COOKIE_PATH,\n    )"
+ },
+ {
+  "page": "authentication/csrf-and-cookies",
+  "code": "def delete_refresh_cookie(response):\n    \"\"\"Remove the refresh cookie. Path and SameSite must match how it was set.\"\"\"\n    response.delete_cookie(\n        key=settings.REFRESH_COOKIE_NAME,\n        path=settings.REFRESH_COOKIE_PATH,\n        samesite=settings.REFRESH_COOKIE_SAMESITE,\n    )"
+ },
+ {
+  "page": "authentication/csrf-and-cookies",
+  "code": "def user_data(user):\n    \"\"\"The user information sent to the frontend (never the password).\"\"\"\n    return {\n        \"id\": user.id,\n        \"username\": user.username,\n        \"email\": user.email,\n    }"
+ },
+ {
+  "page": "authentication/login-refresh-logout",
+  "code": "@api_view(['POST'])\n@authentication_classes([])\n@permission_classes([AllowAny])\n@throttle_classes([ScopedRateThrottle])\n@throttle_scope('login')  # limit set in settings: DEFAULT_THROTTLE_RATES['login']\ndef login(request):\n\n    enforce_csrf(request)\n\n    username = request.data.get('username')\n    password = request.data.get('password')\n\n    if not username or not password:\n        return Response(\n            {\"error\": \"Username and password are required\"},\n            status=status.HTTP_400_BAD_REQUEST\n        )\n\n    user = authenticate(request, username=username, password=password)\n\n    if user is None:\n        return Response(\n            {\"error\": \"Invalid username or password\"},\n            status=status.HTTP_401_UNAUTHORIZED\n        )\n\n    refresh = RefreshToken.for_user(user)\n\n    response = Response(\n        {\n            \"message\": \"Login successful\",\n            \"access\": str(refresh.access_token),\n            \"user\": user_data(user),\n        },\n        status=status.HTTP_200_OK\n    )\n\n    set_refresh_cookie(response, str(refresh))\n\n    return response"
+ },
+ {
+  "page": "authentication/login-refresh-logout",
+  "code": "{\n  \"message\": \"Login successful\",\n  \"access\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…\",\n  \"user\": {\n    \"id\": 1,\n    \"username\": \"atlas_dev\",\n    \"email\": \"dev@example.com\"\n  }\n}"
+ },
+ {
+  "page": "authentication/login-refresh-logout",
+  "code": "@api_view(['POST'])\n@authentication_classes([])\n@permission_classes([AllowAny])\ndef refresh_access_token(request):\n\n    enforce_csrf(request)\n\n    refresh_token = request.COOKIES.get(settings.REFRESH_COOKIE_NAME)\n\n    if not refresh_token:\n        return Response(\n            {\"error\": \"Refresh token not found\", \"code\": \"refresh_token_missing\"},\n            status=status.HTTP_401_UNAUTHORIZED\n        )\n\n    # Simple JWT's own serializer checks the token and, because\n    # ROTATE_REFRESH_TOKENS is on, blacklists it and creates a new one.\n    serializer = TokenRefreshSerializer(data={\"refresh\": refresh_token})\n\n    try:\n        serializer.is_valid(raise_exception=True)\n    except (TokenError, AuthenticationFailed, ObjectDoesNotExist):\n        # Do NOT delete the cookie here. If two refresh requests race,\n        # the losing one must not wipe the new cookie the winner just set.\n        # \"code\" lets the frontend retry once: another browser tab may have\n        # just rotated this token, and the browser now holds the new one.\n        return Response(\n            {\"error\": \"Refresh token is invalid or expired\", \"code\": \"refresh_token_invalid\"},\n            status=status.HTTP_401_UNAUTHORIZED\n        )\n\n    new_access = serializer.validated_data[\"access\"]\n    user = User.objects.get(id=AccessToken(new_access)[\"user_id\"])\n\n    response = Response(\n        {\n            \"access\": new_access,\n            \"user\": user_data(user),\n        },\n        status=status.HTTP_200_OK\n    )\n\n    # With rotation enabled, the serializer also returns a new refresh token.\n    new_refresh = serializer.validated_data.get(\"refresh\")\n    if new_refresh:\n        set_refresh_cookie(response, new_refresh)\n\n    return response"
+ },
+ {
+  "page": "authentication/login-refresh-logout",
+  "code": "@api_view(['POST'])\n@authentication_classes([])\n@permission_classes([AllowAny])\ndef logout(request):\n\n    enforce_csrf(request)\n\n    refresh_token = request.COOKIES.get(settings.REFRESH_COOKIE_NAME)\n\n    if refresh_token:\n        try:\n            RefreshToken(refresh_token).blacklist()\n        except TokenError:\n            # Already expired, invalid or blacklisted: nothing to revoke.\n            pass\n\n    response = Response(\n        {\"message\": \"Logout successful\"},\n        status=status.HTTP_200_OK\n    )\n\n    delete_refresh_cookie(response)\n\n    return response"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "node -v\nnpm -v"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "npm create vite@latest frontend"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "cd frontend\nnpm install\nnpm run dev"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "\"scripts\": {\n  \"dev\": \"vite\",\n  \"build\": \"vite build\",\n  \"lint\": \"eslint .\",\n  \"preview\": \"vite preview\"\n},"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <title>frontend</title>\n  </head>\n  <body>\n    <div id=\"root\"></div>\n    <script type=\"module\" src=\"/src/main.jsx\"></script>\n  </body>\n</html>"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "npm install axios react-router-dom"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "\"dependencies\": {\n  \"axios\": \"^1.21.1\",\n  \"react\": \"^19.3.1\",\n  \"react-dom\": \"^19.3.1\",\n  \"react-router-dom\": \"^7.18.6\"\n},"
+ },
+ {
+  "page": "frontend/project-setup",
+  "code": "\"devDependencies\": {\n  \"@eslint/js\": \"^10.0.1\",\n  \"@types/react\": \"^19.3.0\",\n  \"@types/react-dom\": \"^19.3.0\",\n  \"@vitejs/plugin-react\": \"^6.1.2\",\n  \"eslint\": \"^10.14.0\",\n  \"eslint-plugin-react-hooks\": \"^7.1.1\",\n  \"eslint-plugin-react-refresh\": \"^0.5.7\",\n  \"globals\": \"^17.13.0\",\n  \"vite\": \"^8.3.6\"\n}"
+ },
+ {
+  "page": "frontend/project-structure",
+  "code": "frontend/\n├── .env                      # the API address\n├── index.html\n├── package.json\n├── vite.config.js\n├── public/\n│   └── favicon.svg\n└── src/\n    ├── main.jsx              # starts React\n    ├── App.jsx               # the routes\n    ├── App.css               # our styles\n    ├── index.css             # global styles (from the template)\n    ├── services/\n    │   ├── api.js            # Axios, tokens, interceptors\n    │   └── authService.js    # one function per auth endpoint\n    ├── context/\n    │   └── AuthContext.jsx   # who is logged in\n    ├── components/\n    │   ├── Navbar.jsx\n    │   └── ProtectedRoute.jsx\n    └── pages/\n        ├── Register.jsx\n        └── Login.jsx"
+ },
+ {
+  "page": "frontend/project-structure",
+  "code": "mkdir src/services\nmkdir src/context\nmkdir src/components\nmkdir src/pages"
+ },
+ {
+  "page": "frontend/environment",
+  "code": "VITE_API_BASE_URL=http://localhost:8000/api/"
+ },
+ {
+  "page": "frontend/environment",
+  "code": "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\n\n// https://vite.dev/config/\nexport default defineConfig({\n  plugins: [react()],\n  server: {\n    // The Django backend only trusts http://localhost:5173 (CORS and CSRF).\n    // strictPort stops Vite from silently moving to 5174 if 5173 is busy,\n    // which would make every login fail with confusing CORS errors.\n    host: 'localhost',\n    port: 5173,\n    strictPort: true,\n  },\n})"
+ },
+ {
+  "page": "frontend/axios",
+  "code": "import axios from 'axios';\n\n/*\n * One Axios instance for every API call in the app.\n *\n * withCredentials: true tells the browser to send and accept cookies on\n * requests to the API (a different origin: localhost:8000 vs localhost:5173).\n * Without it, the HttpOnly refresh cookie and the csrftoken cookie would\n * never reach Django.\n *\n * We deliberately do NOT set a default Content-Type. Axios picks the right\n * one per request: application/json for plain objects, and\n * multipart/form-data (with the required boundary) for FormData uploads.\n */\nconst API_BASE_URL = import.meta.env.VITE_API_BASE_URL;\n\nconst api = axios.create({\n  baseURL: API_BASE_URL,\n  withCredentials: true,\n});"
+ },
+ {
+  "page": "frontend/axios",
+  "code": "// Shown when a request gets no answer at all (backend stopped, wrong URL...).\nexport const SERVER_UNREACHABLE_MESSAGE =\n  `Cannot reach the server at ${API_BASE_URL}. Is the Django backend running?`;\n\n/*\n * In-memory values. They live only in this JavaScript module, so they are\n * lost when the page reloads (that is intended: on reload we ask the backend\n * for a new access token using the HttpOnly refresh cookie).\n * Nothing here is ever written to localStorage or sessionStorage.\n *\n * This is the ONLY place the access token is stored. AuthContext keeps the\n * user (who is logged in); this module keeps the token (what proves it).\n */\nlet accessToken = null;\nlet csrfToken = null;\n\nexport function setAccessToken(token) {\n  accessToken = token;\n}\n\n/*\n * AuthContext registers two callbacks here, so the interceptor (which is\n * not a React component and cannot use hooks) can tell React when the\n * session changes in the background.\n */\nlet sessionHandlers = {\n  onRefreshed: () => {},\n  onExpired: () => {},\n};\n\nexport function setSessionHandlers(handlers) {\n  sessionHandlers = handlers;\n}"
+ },
+ {
+  "page": "frontend/axios",
+  "code": "// GET /api/csrf/  ->  { csrfToken }\n// Django also sets the csrftoken cookie. We keep the token in memory and\n// send it back in the X-CSRFToken header.\nexport async function fetchCsrfToken() {\n  const response = await api.get('csrf/', { skipAuthRefresh: true });\n  csrfToken = response.data.csrfToken;\n  return csrfToken;\n}\n\n// True for Django's CSRF rejections, e.g. \"CSRF Failed: CSRF cookie not set.\"\nfunction isCsrfFailure(error) {\n  const detail = error.response?.data?.detail;\n  return (\n    error.response?.status === 403 &&\n    typeof detail === 'string' &&\n    detail.startsWith('CSRF Failed')\n  );\n}"
+ },
+ {
+  "page": "frontend/axios",
+  "code": "const UNSAFE_METHODS = ['post', 'put', 'patch', 'delete'];\n\napi.interceptors.request.use((config) => {\n  // Protected endpoints read the access token from this header.\n  if (accessToken) {\n    config.headers.Authorization = `Bearer ${accessToken}`;\n  }\n\n  // Django checks the CSRF token on login, refresh and logout. Sending it on\n  // every state-changing request is harmless and keeps this rule simple.\n  const method = (config.method || 'get').toLowerCase();\n  if (csrfToken && UNSAFE_METHODS.includes(method)) {\n    config.headers['X-CSRFToken'] = csrfToken;\n  }\n\n  return config;\n});"
+ },
+ {
+  "page": "frontend/axios",
+  "code": "export function getErrorMessage(error, fallback = 'Something went wrong. Please try again.') {\n  if (!error.response) {\n    return SERVER_UNREACHABLE_MESSAGE;\n  }\n\n  const data = error.response.data;\n\n  if (data && typeof data === 'object') {\n    if (typeof data.error === 'string') return data.error;\n    if (typeof data.detail === 'string') return data.detail;\n  }\n\n  return fallback;\n}\n\n/* Field errors from a 400 validation response, e.g. { email: ['...'] }. */\nexport function getFieldErrors(error) {\n  const data = error.response?.data;\n\n  if (error.response?.status !== 400 || !data || typeof data !== 'object') {\n    return {};\n  }\n\n  const fieldErrors = {};\n  for (const [field, messages] of Object.entries(data)) {\n    if (Array.isArray(messages)) {\n      fieldErrors[field] = messages.join(' ');\n    }\n  }\n  return fieldErrors;\n}\n\nexport default api;"
+ },
+ {
+  "page": "frontend/auth-service",
+  "code": "import api, { fetchCsrfToken, refreshSession, setAccessToken } from './api';\n\n/*\n * All authentication API calls live here, so components never talk to\n * Axios directly. Each function returns the response data.\n *\n * `skipAuthRefresh: true` tells the response interceptor not to try a\n * token refresh when these endpoints return 401: a wrong password at login\n * is a real error, not an expired session.\n */\n\n// GET /api/csrf/  ->  { csrfToken }\n// Sets the csrftoken cookie and keeps the token in memory (see api.js).\nexport function initializeCSRF() {\n  return fetchCsrfToken();\n}\n\n// POST /api/register/  ->  { message, user }\n// Registration does not log the user in and returns no tokens.\nexport async function registerUser(userData) {\n  const response = await api.post('register/', userData, { skipAuthRefresh: true });\n  return response.data;\n}\n\n// POST /api/login/  ->  { message, access, user }\n// The refresh token arrives as an HttpOnly cookie that JavaScript cannot read.\nexport async function loginUser(credentials) {\n  const response = await api.post('login/', credentials, { skipAuthRefresh: true });\n  setAccessToken(response.data.access);\n  return response.data;\n}\n\n// POST /api/token/refresh/  ->  { access, user }\n// The browser sends the refresh cookie automatically. Shared with the\n// interceptor, so concurrent callers never send two refresh requests.\nexport function refreshAccessToken() {\n  return refreshSession();\n}\n\n// POST /api/logout/  ->  { message }\n// Django blacklists the refresh token and deletes the cookie.\n// If the request fails, this throws and the access token is kept: the\n// browser still has a valid refresh cookie, so the user is still logged in.\nexport async function logoutUser() {\n  const response = await api.post('logout/', null, { skipAuthRefresh: true });\n  // Forget the access token only after the server confirmed the logout.\n  setAccessToken(null);\n  return response.data;\n}"
+ },
+ {
+  "page": "frontend/auth-context",
+  "code": "import { createContext, useEffect, useRef, useState } from 'react';\nimport { SERVER_UNREACHABLE_MESSAGE, setSessionHandlers } from '../services/api';\nimport {\n  initializeCSRF,\n  loginUser,\n  logoutUser,\n  refreshAccessToken,\n  registerUser,\n} from '../services/authService';\n\n/*\n * The context object. Components read it with:\n *   const { user, login, logout } = useContext(AuthContext);\n */\n// (This comment stops a development-only warning about exporting\n// something that is not a component from a component file.)\n// eslint-disable-next-line react-refresh/only-export-components\nexport const AuthContext = createContext(null);"
+ },
+ {
+  "page": "frontend/auth-context",
+  "code": "export function AuthProvider({ children }) {\n  // The logged-in user ({ id, username, email }) or null.\n  // The access token itself is kept in memory in services/api.js only.\n  const [user, setUser] = useState(null);\n\n  // true until we know whether the user is logged in (on startup / reload).\n  const [isLoading, setIsLoading] = useState(true);\n\n  // Shown on the login page if the backend cannot be reached at startup.\n  const [initError, setInitError] = useState('');\n\n  // A short message for the login page, e.g. \"You have been logged out.\"\n  const [notice, setNotice] = useState('');\n\n  // React StrictMode runs effects twice in development. This ref remembers\n  // that we already started restoring the session, so we never send two\n  // refresh requests at once (with token rotation, the second would fail).\n  const hasStartedRestore = useRef(false);"
+ },
+ {
+  "page": "frontend/auth-context",
+  "code": "// Let the Axios interceptor (which cannot use hooks) update React state\n// when it refreshes the token in the background, or when refreshing fails.\nuseEffect(() => {\n  setSessionHandlers({\n    onRefreshed: (data) => {\n      setUser(data.user);\n    },\n    onExpired: () => {\n      setUser(null);\n      setNotice('Your session has expired. Please log in again.');\n    },\n  });\n}, []);\n\n// On startup and on every page reload: try to restore the session.\nuseEffect(() => {\n  if (hasStartedRestore.current) {\n    return;\n  }\n  hasStartedRestore.current = true;\n\n  async function restoreSession() {\n    try {\n      // 1. Get a CSRF token (the refresh request needs it).\n      await initializeCSRF();\n    } catch {\n      // Even /csrf/ failed: the backend is probably not running.\n      setInitError(SERVER_UNREACHABLE_MESSAGE);\n      setIsLoading(false);\n      return;\n    }\n\n    try {\n      // 2. Ask for a new access token using the HttpOnly refresh cookie.\n      //    (api.js stores the token; we keep the user.)\n      const data = await refreshAccessToken();\n      setUser(data.user);\n    } catch {\n      // No valid refresh cookie: the user simply starts logged out.\n    }\n\n    setIsLoading(false);\n  }\n\n  restoreSession();\n}, []);"
+ },
+ {
+  "page": "frontend/auth-context",
+  "code": "async function login(credentials) {\n  // Login is CSRF-protected, so make sure we have a token first.\n  await initializeCSRF();\n  const data = await loginUser(credentials); // api.js stores the access token\n  setUser(data.user);\n  setInitError('');\n  setNotice('');\n  return data;\n}\n\nasync function register(userData) {\n  // Registration only creates the account; the user logs in afterwards.\n  const data = await registerUser(userData);\n  setNotice('Account created. Please log in.');\n  return data;\n}\n\nasync function logout() {\n  // If the server does not confirm the logout, logoutUser() throws and we\n  // change nothing: the refresh cookie is still valid, so the user IS still\n  // logged in (a page reload would restore the session). Navbar shows the error.\n  await logoutUser();\n  setUser(null);\n  setNotice('You have been logged out.');\n}"
+ },
+ {
+  "page": "frontend/auth-context",
+  "code": "  const value = {\n    user,\n    isAuthenticated: Boolean(user),\n    isLoading,\n    initError,\n    notice,\n    login,\n    register,\n    logout,\n  };\n\n  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;\n}"
+ },
+ {
+  "page": "frontend/routing",
+  "code": "import { StrictMode } from 'react'\nimport { createRoot } from 'react-dom/client'\nimport './index.css'\nimport App from './App.jsx'\nimport { BrowserRouter } from 'react-router-dom';\nimport { AuthProvider } from './context/AuthContext.jsx';\n\ncreateRoot(document.getElementById('root')).render(\n  <StrictMode>\n    <BrowserRouter>\n      <AuthProvider>\n        <App />\n      </AuthProvider>\n    </BrowserRouter>\n  </StrictMode>,\n)"
+ },
+ {
+  "page": "frontend/routing",
+  "code": "import { Routes, Route, Navigate } from 'react-router-dom';\nimport Navbar from './components/Navbar';\nimport ProtectedRoute from './components/ProtectedRoute';\nimport Login from './pages/Login';\nimport Register from './pages/Register';\nimport './App.css';\n\nfunction App() {\n  return (\n    <>\n      <Navbar />\n\n      <Routes>\n        <Route path=\"/\" element={<Navigate to=\"/login\" />} />\n\n        {/* Public pages */}\n        <Route\n          path=\"/login\"\n          element={<Login />}\n        />\n\n        <Route\n          path=\"/register\"\n          element={<Register />}\n        />\n\n        {/* Protected pages (placeholders until we build them) */}\n        <Route\n          path=\"/dashboard\"\n          element={<ProtectedRoute><h1>Dashboard Page</h1></ProtectedRoute>}\n        />\n\n        <Route\n          path=\"/products\"\n          element={<ProtectedRoute><h1>Products Page</h1></ProtectedRoute>}\n        />\n\n        <Route\n          path=\"/products/add\"\n          element={<ProtectedRoute><h1>Add Product Page</h1></ProtectedRoute>}\n        />\n\n        <Route\n          path=\"/products/edit/:id\"\n          element={<ProtectedRoute><h1>Edit Product Page</h1></ProtectedRoute>}\n        />\n\n        <Route\n          path=\"*\"\n          element={<h1>404 - Page Not Found</h1>}\n        />\n      </Routes>\n    </>\n  );\n}\n\nexport default App;"
+ },
+ {
+  "page": "frontend/routing",
+  "code": "import { useContext } from 'react';\nimport { Navigate } from 'react-router-dom';\nimport { AuthContext } from '../context/AuthContext';\n\n/*\n * Wrap any page that requires login:\n *   <ProtectedRoute><Dashboard /></ProtectedRoute>\n */\nfunction ProtectedRoute({ children }) {\n  const { isAuthenticated, isLoading } = useContext(AuthContext);\n\n  // While the app is still checking the refresh cookie, show nothing\n  // protected. Redirecting now would log users out on every page reload.\n  if (isLoading) {\n    return <p className=\"page-status\">Checking your session…</p>;\n  }\n\n  if (!isAuthenticated) {\n    return <Navigate to=\"/login\" replace />;\n  }\n\n  return children;\n}\n\nexport default ProtectedRoute;"
+ },
+ {
+  "page": "frontend/register-login",
+  "code": "import { useContext, useState } from 'react';\nimport { Link, Navigate, useNavigate } from 'react-router-dom';\nimport { AuthContext } from '../context/AuthContext';\nimport { getErrorMessage, getFieldErrors } from '../services/api';\n\nconst EMPTY_FORM = { username: '', email: '', password: '', confirmPassword: '' };\n\nfunction Register() {\n  const { register, isAuthenticated, isLoading } = useContext(AuthContext);\n  const navigate = useNavigate();\n\n  const [form, setForm] = useState(EMPTY_FORM);\n  const [fieldErrors, setFieldErrors] = useState({});\n  const [error, setError] = useState('');\n  const [isSubmitting, setIsSubmitting] = useState(false);\n\n  if (isLoading) {\n    return <p className=\"page-status\">Checking your session…</p>;\n  }\n\n  if (isAuthenticated) {\n    return <Navigate to=\"/dashboard\" replace />;\n  }\n\n  function handleChange(event) {\n    const { name, value } = event.target;\n    setForm({ ...form, [name]: value });\n    // Clear a field's error as soon as the user edits it.\n    if (fieldErrors[name]) {\n      setFieldErrors({ ...fieldErrors, [name]: '' });\n    }\n  }\n\n  // Quick checks in the browser. The backend still validates everything.\n  function validate() {\n    const errors = {};\n    if (!form.username.trim()) errors.username = 'Username is required.';\n    if (!form.email.trim()) errors.email = 'Email is required.';\n    if (!form.password) errors.password = 'Password is required.';\n    if (form.password !== form.confirmPassword) {\n      errors.confirmPassword = 'Passwords do not match.';\n    }\n    return errors;\n  }\n\n  async function handleSubmit(event) {\n    event.preventDefault();\n    setError('');\n\n    const errors = validate();\n    setFieldErrors(errors);\n    if (Object.keys(errors).length > 0) return;\n\n    setIsSubmitting(true);\n    try {\n      await register({\n        username: form.username.trim(),\n        email: form.email.trim(),\n        password: form.password,\n      });\n      // Registration does not log the user in, so go to the login page.\n      // (AuthContext sets the \"Account created\" message shown there.)\n      navigate('/login', { replace: true });\n    } catch (err) {\n      const errorsFromServer = getFieldErrors(err);\n      if (Object.keys(errorsFromServer).length > 0) {\n        setFieldErrors(errorsFromServer);\n      } else {\n        setError(getErrorMessage(err, 'Registration failed. Please try again.'));\n      }\n      setIsSubmitting(false);\n    }\n  }"
+ },
+ {
+  "page": "frontend/register-login",
+  "code": "function renderField(name, label, type, autoComplete) {\n  return (\n    <>\n      <label htmlFor={name}>{label}</label>\n      <input\n        id={name}\n        name={name}\n        type={type}\n        autoComplete={autoComplete}\n        value={form[name]}\n        onChange={handleChange}\n        disabled={isSubmitting}\n        aria-invalid={Boolean(fieldErrors[name])}\n        aria-describedby={fieldErrors[name] ? `${name}-error` : undefined}\n      />\n      {fieldErrors[name] && (\n        <p id={`${name}-error`} className=\"field-error\">{fieldErrors[name]}</p>\n      )}\n    </>\n  );\n}"
+ },
+ {
+  "page": "frontend/register-login",
+  "code": "import { useContext, useState } from 'react';\nimport { Link, Navigate, useNavigate } from 'react-router-dom';\nimport { AuthContext } from '../context/AuthContext';\nimport { getErrorMessage } from '../services/api';\n\nfunction Login() {\n  const { login, isAuthenticated, isLoading, initError, notice } = useContext(AuthContext);\n  const navigate = useNavigate();\n\n  const [form, setForm] = useState({ username: '', password: '' });\n  const [error, setError] = useState('');\n  const [isSubmitting, setIsSubmitting] = useState(false);\n\n  if (isLoading) {\n    return <p className=\"page-status\">Checking your session…</p>;\n  }\n\n  // Already logged in (for example after a page reload): skip the form.\n  if (isAuthenticated) {\n    return <Navigate to=\"/dashboard\" replace />;\n  }\n\n  function handleChange(event) {\n    setForm({ ...form, [event.target.name]: event.target.value });\n  }\n\n  async function handleSubmit(event) {\n    event.preventDefault();\n    setError('');\n\n    if (!form.username.trim() || !form.password) {\n      setError('Please enter your username and password.');\n      return;\n    }\n\n    setIsSubmitting(true);\n    try {\n      await login({ username: form.username.trim(), password: form.password });\n      navigate('/dashboard', { replace: true });\n    } catch (err) {\n      setError(getErrorMessage(err, 'Login failed. Please try again.'));\n      setIsSubmitting(false);\n    }\n  }"
+ },
+ {
+  "page": "frontend/register-login",
+  "code": "{/* e.g. \"Account created\", \"You have been logged out.\" or \"Your session has expired\" */}\n{notice && !error && <div className=\"alert alert-success\">{notice}</div>}\n{initError && !error && <div className=\"alert alert-error\">{initError}</div>}\n{error && <div className=\"alert alert-error\" role=\"alert\">{error}</div>}"
+ },
+ {
+  "page": "frontend/register-login",
+  "code": "/* ------------------------------------------------------------------\n   App layout and authentication pages.\n   Colours come from the variables in index.css, so light and dark\n   mode both work.\n   ------------------------------------------------------------------ */\n\n/* ---------- Navbar ---------- */\n.navbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 12px;\n  padding: 14px 24px;\n  border-bottom: 1px solid var(--border);\n}\n\n.navbar-brand {\n  font-weight: 600;\n  color: var(--text-h);\n  text-decoration: none;\n}\n\n.navbar-links {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 16px;\n  font-size: 16px;\n}\n\n.navbar-links a {\n  color: var(--text);\n  text-decoration: none;\n}\n\n.navbar-links a:hover {\n  color: var(--accent);\n}\n\n.navbar-user {\n  font-size: 15px;\n}\n\n.navbar-user strong {\n  color: var(--text-h);\n}\n\n.navbar-error {\n  flex-basis: 100%;\n  color: #dc2626;\n  font-size: 14px;\n  text-align: right;\n}\n\n/* ---------- Buttons ---------- */\n.btn {\n  font: inherit;\n  font-size: 16px;\n  padding: 10px 18px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  cursor: pointer;\n}\n\n.btn:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n.btn-primary {\n  background: var(--accent);\n  color: #fff;\n}\n\n.btn-secondary {\n  background: transparent;\n  border-color: var(--border);\n  color: var(--text-h);\n  padding: 6px 14px;\n}\n\n.btn-secondary:hover:not(:disabled) {\n  border-color: var(--accent-border);\n}\n\n/* ---------- Auth pages ---------- */\n.auth-page {\n  display: flex;\n  justify-content: center;\n  padding: 48px 16px;\n}\n\n.auth-card {\n  width: 100%;\n  max-width: 400px;\n  display: flex;\n  flex-direction: column;\n  text-align: left;\n  padding: 32px;\n  border: 1px solid var(--border);\n  border-radius: 12px;\n  box-shadow: var(--shadow);\n  box-sizing: border-box;\n}\n\n.auth-card h1 {\n  font-size: 32px;\n  letter-spacing: -0.5px;\n  margin: 0 0 6px;\n}\n\n.auth-subtitle {\n  margin-bottom: 24px;\n  font-size: 16px;\n}\n\n.auth-card label {\n  font-size: 15px;\n  font-weight: 500;\n  color: var(--text-h);\n  margin: 14px 0 6px;\n}\n\n.auth-card input {\n  font: inherit;\n  font-size: 16px;\n  padding: 10px 12px;\n  border: 1px solid var(--border);\n  border-radius: 8px;\n  background: var(--bg);\n  color: var(--text-h);\n}\n\n.auth-card input:focus {\n  outline: 2px solid var(--accent);\n  outline-offset: 1px;\n}\n\n.auth-card input[aria-invalid='true'] {\n  border-color: #dc2626;\n}\n\n.auth-card .btn-primary {\n  margin-top: 24px;\n}\n\n.field-error {\n  color: #dc2626;\n  font-size: 14px;\n  margin-top: 4px;\n}\n\n.field-hint {\n  font-size: 13px;\n  margin-top: 10px;\n}\n\n.auth-switch {\n  margin-top: 18px;\n  font-size: 15px;\n  text-align: center;\n}\n\n.auth-switch a {\n  color: var(--accent);\n}\n\n/* ---------- Messages ---------- */\n.alert {\n  font-size: 15px;\n  padding: 10px 12px;\n  border-radius: 8px;\n  margin-bottom: 8px;\n}\n\n.alert-error {\n  background: rgba(220, 38, 38, 0.1);\n  color: #dc2626;\n}\n\n.alert-success {\n  background: rgba(22, 163, 74, 0.12);\n  color: #15803d;\n}\n\n.page-status {\n  padding: 48px 16px;\n}\n\n@media (max-width: 480px) {\n  .navbar {\n    padding: 12px 16px;\n  }\n\n  .auth-card {\n    padding: 24px 20px;\n  }\n}"
+ },
+ {
+  "page": "frontend/refresh-logout",
+  "code": "function wait(milliseconds) {\n  return new Promise((resolve) => setTimeout(resolve, milliseconds));\n}\n\nasync function requestNewAccessToken() {\n  try {\n    return await api.post('token/refresh/', null, { skipAuthRefresh: true });\n  } catch (error) {\n    // Another browser tab may have used (and rotated) the same refresh token\n    // a moment ago. Its response stores the NEW cookie in the browser, so we\n    // wait briefly and try exactly once more; the browser then sends the new\n    // cookie. (\"refresh_token_missing\" means not logged in: no retry.)\n    if (error.response?.data?.code === 'refresh_token_invalid') {\n      await wait(1000);\n      return api.post('token/refresh/', null, { skipAuthRefresh: true });\n    }\n    throw error;\n  }\n}\n\n/*\n * With refresh-token rotation, each refresh token works only ONCE. If two\n * refresh requests were sent at the same time from this tab, the second\n * would use an already-blacklisted token and fail. So every caller shares\n * one promise: the first caller starts the request, everyone else waits for\n * the same one.\n */\nlet refreshPromise = null;\n\nexport function refreshSession() {\n  if (!refreshPromise) {\n    refreshPromise = requestNewAccessToken()\n      .then((response) => {\n        setAccessToken(response.data.access);\n        return response.data; // { access, user }\n      })\n      .finally(() => {\n        refreshPromise = null;\n      });\n  }\n  return refreshPromise;\n}"
+ },
+ {
+  "page": "frontend/refresh-logout",
+  "code": "api.interceptors.response.use(\n  (response) => response,\n  async (error) => {\n    const originalRequest = error.config;\n    const status = error.response?.status;\n\n    // 1. CSRF failure (for example the csrftoken cookie was deleted):\n    //    get a fresh CSRF token and retry the request exactly once.\n    if (isCsrfFailure(error) && originalRequest && !originalRequest._csrfRetry) {\n      originalRequest._csrfRetry = true;\n      try {\n        await fetchCsrfToken();\n      } catch {\n        return Promise.reject(error);\n      }\n      // The request interceptor adds the NEW X-CSRFToken when we resend it.\n      return api(originalRequest);\n    }\n\n    // 2. Expired access token: refresh once, then retry.\n    const shouldTryRefresh =\n      status === 401 &&\n      originalRequest &&\n      !originalRequest.skipAuthRefresh && // auth endpoints handle their own 401s\n      !originalRequest._retry; // never retry the same request twice (no loops)\n\n    if (!shouldTryRefresh) {\n      return Promise.reject(error);\n    }\n\n    originalRequest._retry = true;\n\n    try {\n      const data = await refreshSession();\n      sessionHandlers.onRefreshed(data);\n      // The request interceptor adds the NEW access token when we resend it.\n      return api(originalRequest);\n    } catch (refreshError) {\n      // Refresh token missing, expired or blacklisted: the session is over.\n      setAccessToken(null);\n      sessionHandlers.onExpired();\n      return Promise.reject(refreshError);\n    }\n  }\n);"
+ },
+ {
+  "page": "frontend/refresh-logout",
+  "code": "import { useContext, useState } from 'react';\nimport { Link, useNavigate } from 'react-router-dom';\nimport { AuthContext } from '../context/AuthContext';\nimport { getErrorMessage } from '../services/api';\n\nfunction Navbar() {\n  const { user, isAuthenticated, isLoading, logout } = useContext(AuthContext);\n  const navigate = useNavigate();\n  const [isLoggingOut, setIsLoggingOut] = useState(false);\n  const [logoutError, setLogoutError] = useState('');\n\n  async function handleLogout() {\n    setIsLoggingOut(true);\n    setLogoutError('');\n    try {\n      await logout();\n      // The \"You have been logged out.\" message comes from AuthContext.\n      navigate('/login', { replace: true });\n    } catch (error) {\n      // The server did not confirm the logout, so the session is still active.\n      setLogoutError(`Could not log out: ${getErrorMessage(error)} You are still logged in.`);\n    }\n    setIsLoggingOut(false);\n  }\n\n  return (\n    <header className=\"navbar\">\n      <Link to={isAuthenticated ? '/dashboard' : '/login'} className=\"navbar-brand\">\n        Product Manager\n      </Link>\n\n      {!isLoading && (\n        <nav className=\"navbar-links\">\n          {isAuthenticated ? (\n            <>\n              <Link to=\"/dashboard\">Dashboard</Link>\n              <Link to=\"/products\">Products</Link>\n\n              <span className=\"navbar-user\" title={user?.email}>\n                Signed in as <strong>{user?.username}</strong>\n              </span>\n\n              <button\n                type=\"button\"\n                className=\"btn btn-secondary\"\n                onClick={handleLogout}\n                disabled={isLoggingOut}\n              >\n                {isLoggingOut ? 'Logging out…' : 'Log out'}\n              </button>\n\n              {logoutError && (\n                <span className=\"navbar-error\" role=\"alert\">{logoutError}</span>\n              )}\n            </>\n          ) : (\n            <>\n              <Link to=\"/login\">Log in</Link>\n              <Link to=\"/register\">Register</Link>\n            </>\n          )}\n        </nav>\n      )}\n    </header>\n  );\n}\n\nexport default Navbar;"
+ },
+ {
+  "page": "crud/create",
+  "code": "name         Wireless Mouse\ndescription  Ergonomic 2.4 GHz wireless mouse\nprice        25.99\nimage        [file] mouse.png"
+ },
+ {
+  "page": "crud/create",
+  "code": "curl -X POST http://127.0.0.1:8000/api/products/create/ \\\n  -H \"Authorization: Bearer <access_token>\" \\\n  -F \"name=Wireless Mouse\" \\\n  -F \"description=Ergonomic 2.4 GHz wireless mouse\" \\\n  -F \"price=25.99\" \\\n  -F \"image=@mouse.png\""
+ },
+ {
+  "page": "crud/create",
+  "code": "const form = new FormData();\nform.append('name', 'Wireless Mouse');\nform.append('description', 'Ergonomic 2.4 GHz wireless mouse');\nform.append('price', '25.99');\nform.append('image', fileInput.files[0]);\n\nconst res = await fetch('http://127.0.0.1:8000/api/products/create/', {\n  method: 'POST',\n  headers: { Authorization: `Bearer ${access}` }, // no Content-Type: the browser sets the boundary\n  body: form,\n});"
+ },
+ {
+  "page": "crud/create",
+  "code": "{\n  \"message\": \"Product created successfully\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Wireless Mouse\",\n    \"description\": \"Ergonomic 2.4 GHz wireless mouse\",\n    \"price\": \"25.99\",\n    \"image\": \"/media/products/mouse.png\",\n    \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n  }\n}"
+ },
+ {
+  "page": "crud/read",
+  "code": "@api_view(['GET'])\n@permission_classes([IsAuthenticated])\ndef get_products(request):\n\n    products = Product.objects.all()\n\n    serializer = ProductSerializer(products, many=True)\n\n    return Response(\n        {\n            \"message\": \"Products retrieved successfully\",\n            \"data\": serializer.data\n        },\n        status=status.HTTP_200_OK\n    )"
+ },
+ {
+  "page": "crud/read",
+  "code": "{\n  \"message\": \"Products retrieved successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Wireless Mouse\",\n      \"description\": \"Ergonomic 2.4 GHz wireless mouse\",\n      \"price\": \"25.99\",\n      \"image\": \"/media/products/mouse.png\",\n      \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n    }\n  ]\n}"
+ },
+ {
+  "page": "crud/read",
+  "code": "{\n  \"message\": \"Products retrieved successfully\",\n  \"data\": []\n}"
+ },
+ {
+  "page": "crud/read",
+  "code": "{\n  \"message\": \"Product retrieved successfully\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Wireless Mouse\",\n    \"description\": \"Ergonomic 2.4 GHz wireless mouse\",\n    \"price\": \"25.99\",\n    \"image\": \"/media/products/mouse.png\",\n    \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n  }\n}"
+ },
+ {
+  "page": "crud/read",
+  "code": "{\n  \"detail\": \"No Product matches the given query.\"\n}"
+ },
+ {
+  "page": "crud/update",
+  "code": "@api_view(['PUT', 'PATCH'])\n@permission_classes([IsAuthenticated])\n@parser_classes([MultiPartParser, FormParser])\ndef update_product(request, pk):\n\n    product = get_object_or_404(Product, id=pk)\n\n    partial = request.method == 'PATCH'\n\n    serializer = ProductSerializer(\n        product,\n        data=request.data,\n        partial=partial\n    )\n\n    if serializer.is_valid():\n        serializer.save()\n\n        return Response(\n            {\n                \"message\": \"Product updated successfully\",\n                \"data\": serializer.data\n            },\n            status=status.HTTP_200_OK\n        )\n\n    return Response(\n        serializer.errors,\n        status=status.HTTP_400_BAD_REQUEST\n    )"
+ },
+ {
+  "page": "crud/update",
+  "code": "name         Wireless Mouse Pro\ndescription  Silent clicks, USB-C charging\nprice        29.99\nimage        [file] mouse-pro.png"
+ },
+ {
+  "page": "crud/update",
+  "code": "{\n  \"image\": [\n    \"No file was submitted.\"\n  ]\n}"
+ },
+ {
+  "page": "crud/update",
+  "code": "price        19.99"
+ },
+ {
+  "page": "crud/update",
+  "code": "{\n  \"message\": \"Product updated successfully\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Wireless Mouse\",\n    \"description\": \"Ergonomic 2.4 GHz wireless mouse\",\n    \"price\": \"19.99\",\n    \"image\": \"/media/products/mouse.png\",\n    \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n  }\n}"
+ },
+ {
+  "page": "crud/delete",
+  "code": "@api_view(['DELETE'])\n@permission_classes([IsAuthenticated])\ndef delete_product(request, pk):\n\n    product = get_object_or_404(Product, id=pk)\n\n    product.delete()\n\n    return Response(\n        {\n            \"message\": \"Product deleted successfully\"\n        },\n        status=status.HTTP_200_OK\n    )"
+ },
+ {
+  "page": "crud/delete",
+  "code": "{\n  \"message\": \"Product deleted successfully\"\n}"
+ },
+ {
+  "page": "crud/responses-and-errors",
+  "code": "{\n  \"price\": [\n    \"Ensure that there are no more than 2 decimal places.\"\n  ],\n  \"image\": [\n    \"Only JPG, JPEG and PNG images are allowed\"\n  ]\n}"
+ },
+ {
+  "page": "crud/responses-and-errors",
+  "code": "{\n  \"detail\": \"Unsupported media type \\\"application/json\\\" in request.\"\n}"
+ },
+ {
+  "page": "image-upload/fundamentals",
+  "code": "image = models.ImageField(upload_to='products/')"
+ },
+ {
+  "page": "image-upload/fundamentals",
+  "code": "products.Product.image: (fields.E210) Cannot use ImageField because Pillow is not installed.\n        HINT: Get Pillow at https://pypi.org/project/Pillow/ or run command \"python -m pip install Pillow\"."
+ },
+ {
+  "page": "image-upload/fundamentals",
+  "code": "pip install pillow"
+ },
+ {
+  "page": "image-upload/fundamentals",
+  "code": "POST /api/products/create/ HTTP/1.1\nAuthorization: Bearer eyJhbGciOiJIUzI1NiIs...\nContent-Type: multipart/form-data; boundary=----TCBoundary7MA4YWxk\n\n------TCBoundary7MA4YWxk\nContent-Disposition: form-data; name=\"name\"\n\nWireless Mouse\n------TCBoundary7MA4YWxk\nContent-Disposition: form-data; name=\"price\"\n\n25.99\n------TCBoundary7MA4YWxk\nContent-Disposition: form-data; name=\"image\"; filename=\"mouse.png\"\nContent-Type: image/png\n\n<binary PNG bytes>\n------TCBoundary7MA4YWxk--"
+ },
+ {
+  "page": "image-upload/fundamentals",
+  "code": "@parser_classes([MultiPartParser, FormParser])"
+ },
+ {
+  "page": "image-upload/thunder-client-upload",
+  "code": "name         Wireless Mouse\ndescription  Ergonomic 2.4 GHz wireless mouse\nprice        25.99"
+ },
+ {
+  "page": "image-upload/validation-and-replacement",
+  "code": "allowed_extensions = ['jpg', 'jpeg', 'png']\n\nextension = value.name.split('.')[-1].lower()\n\nif extension not in allowed_extensions:\n    raise serializers.ValidationError(\n        \"Only JPG, JPEG and PNG images are allowed\"\n    )"
+ },
+ {
+  "page": "image-upload/validation-and-replacement",
+  "code": "old_image = product.image\nif serializer.is_valid():\n    new_file_sent = 'image' in request.FILES\n    serializer.save()\n    if new_file_sent and old_image and old_image.name != product.image.name:\n        old_image.storage.delete(old_image.name)"
+ },
+ {
+  "page": "api/overview",
+  "code": "http://127.0.0.1:8000/api/"
+ },
+ {
+  "page": "api/products-create",
+  "code": "POST /api/products/create/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer <access_token>\nContent-Type: multipart/form-data; boundary=----TCBoundary\n\n(form parts — see Request body)"
+ },
+ {
+  "page": "api/products-create",
+  "code": "const form = new FormData();\nform.append('name', 'Wireless Mouse');\nform.append('description', 'Ergonomic 2.4 GHz wireless mouse');\nform.append('price', '25.99');\nform.append('image', fileInput.files[0]);\n\nconst res = await fetch('http://127.0.0.1:8000/api/products/create/', {\n  method: 'POST',\n  headers: { Authorization: `Bearer ${access}` },\n  body: form, // the browser sets the multipart boundary\n});\nconst data = await res.json();"
+ },
+ {
+  "page": "api/products-create",
+  "code": "{\n  \"name\": [\n    \"This field is required.\"\n  ],\n  \"image\": [\n    \"No file was submitted.\"\n  ]\n}"
+ },
+ {
+  "page": "api/products-create",
+  "code": "{\n  \"image\": [\n    \"Image size should not exceed 2 MB\"\n  ]\n}"
+ },
+ {
+  "page": "api/products-create",
+  "code": "{\n  \"image\": [\n    \"Only JPG, JPEG and PNG images are allowed\"\n  ]\n}"
+ },
+ {
+  "page": "api/products-create",
+  "code": "{\n  \"image\": [\n    \"Upload a valid image. The file you uploaded was either not an image or a corrupted image.\"\n  ]\n}"
+ },
+ {
+  "page": "api/products-create",
+  "code": "{\n  \"price\": [\n    \"A valid number is required.\"\n  ]\n}"
+ },
+ {
+  "page": "api/products-list",
+  "code": "GET /api/products/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer <access_token>"
+ },
+ {
+  "page": "api/products-list",
+  "code": "curl -X GET http://127.0.0.1:8000/api/products/ \\\n  -H \"Authorization: Bearer <access_token>\""
+ },
+ {
+  "page": "api/products-list",
+  "code": "const res = await fetch('http://127.0.0.1:8000/api/products/', {\n  method: 'GET',\n  headers: { Authorization: `Bearer ${access}` },\n});\nconst data = await res.json();"
+ },
+ {
+  "page": "api/products-list",
+  "code": "{\n  \"message\": \"Products retrieved successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Wireless Mouse\",\n      \"description\": \"Ergonomic 2.4 GHz wireless mouse\",\n      \"price\": \"25.99\",\n      \"image\": \"/media/products/mouse.png\",\n      \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n    },\n    {\n      \"id\": 2,\n      \"name\": \"Mechanical Keyboard\",\n      \"description\": \"Tenkeyless, brown switches\",\n      \"price\": \"79.00\",\n      \"image\": \"/media/products/keyboard.png\",\n      \"created_at\": \"2026-11-21T15:02:44.120938Z\"\n    }\n  ]\n}"
+ },
+ {
+  "page": "api/products-list",
+  "code": "{\n  \"detail\": \"Given token not valid for any token type\",\n  \"code\": \"token_not_valid\",\n  \"messages\": [\n    {\n      \"token_class\": \"AccessToken\",\n      \"token_type\": \"access\",\n      \"message\": \"Token is expired\"\n    }\n  ]\n}"
+ },
+ {
+  "page": "api/products-retrieve",
+  "code": "GET /api/products/1/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer <access_token>"
+ },
+ {
+  "page": "api/products-retrieve",
+  "code": "curl -X GET http://127.0.0.1:8000/api/products/1/ \\\n  -H \"Authorization: Bearer <access_token>\""
+ },
+ {
+  "page": "api/products-retrieve",
+  "code": "const res = await fetch('http://127.0.0.1:8000/api/products/1/', {\n  method: 'GET',\n  headers: { Authorization: `Bearer ${access}` },\n});\nconst data = await res.json();"
+ },
+ {
+  "page": "api/products-update-put",
+  "code": "PUT /api/products/1/update/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer <access_token>\nContent-Type: multipart/form-data; boundary=----TCBoundary\n\n(form parts — see Request body)"
+ },
+ {
+  "page": "api/products-update-put",
+  "code": "curl -X PUT http://127.0.0.1:8000/api/products/1/update/ \\\n  -H \"Authorization: Bearer <access_token>\" \\\n  -F \"name=Wireless Mouse Pro\" \\\n  -F \"description=Silent clicks, USB-C charging\" \\\n  -F \"price=29.99\" \\\n  -F \"image=@mouse-pro.png\""
+ },
+ {
+  "page": "api/products-update-put",
+  "code": "const form = new FormData();\nform.append('name', 'Wireless Mouse Pro');\nform.append('description', 'Silent clicks, USB-C charging');\nform.append('price', '29.99');\nform.append('image', fileInput.files[0]);\n\nconst res = await fetch('http://127.0.0.1:8000/api/products/1/update/', {\n  method: 'PUT',\n  headers: { Authorization: `Bearer ${access}` },\n  body: form, // the browser sets the multipart boundary\n});\nconst data = await res.json();"
+ },
+ {
+  "page": "api/products-update-put",
+  "code": "{\n  \"message\": \"Product updated successfully\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Wireless Mouse Pro\",\n    \"description\": \"Silent clicks, USB-C charging\",\n    \"price\": \"29.99\",\n    \"image\": \"/media/products/mouse-pro.png\",\n    \"created_at\": \"2026-11-21T14:40:12.481203Z\"\n  }\n}"
+ },
+ {
+  "page": "api/products-update-patch",
+  "code": "PATCH /api/products/1/update/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer <access_token>\nContent-Type: multipart/form-data; boundary=----TCBoundary\n\n(form parts — see Request body)"
+ },
+ {
+  "page": "api/products-update-patch",
+  "code": "curl -X PATCH http://127.0.0.1:8000/api/products/1/update/ \\\n  -H \"Authorization: Bearer <access_token>\" \\\n  -F \"price=19.99\""
+ },
+ {
+  "page": "api/products-update-patch",
+  "code": "const form = new FormData();\nform.append('price', '19.99');\n\nconst res = await fetch('http://127.0.0.1:8000/api/products/1/update/', {\n  method: 'PATCH',\n  headers: { Authorization: `Bearer ${access}` },\n  body: form, // the browser sets the multipart boundary\n});\nconst data = await res.json();"
+ },
+ {
+  "page": "api/products-delete",
+  "code": "DELETE /api/products/1/delete/ HTTP/1.1\nHost: 127.0.0.1:8000\nAuthorization: Bearer <access_token>"
+ },
+ {
+  "page": "api/products-delete",
+  "code": "curl -X DELETE http://127.0.0.1:8000/api/products/1/delete/ \\\n  -H \"Authorization: Bearer <access_token>\""
+ },
+ {
+  "page": "api/products-delete",
+  "code": "const res = await fetch('http://127.0.0.1:8000/api/products/1/delete/', {\n  method: 'DELETE',\n  headers: { Authorization: `Bearer ${access}` },\n});\nconst data = await res.json();"
+ },
+ {
+  "page": "testing/thunder-client-setup",
+  "code": "{\n  \"username\": \"atlas_dev\",\n  \"password\": \"StrongPass#2026\"\n}"
+ },
+ {
+  "page": "troubleshooting/http-errors",
+  "code": "{\n  \"price\": [\n    \"Ensure that there are no more than 2 decimal places.\"\n  ],\n  \"image\": [\n    \"No file was submitted.\"\n  ]\n}"
+ },
+ {
+  "page": "troubleshooting/common-problems",
+  "code": "{\n  \"detail\": \"No active account found with the given credentials\"\n}"
+ },
+ {
+  "page": "troubleshooting/common-problems",
+  "code": "{\n  \"detail\": \"Request was throttled. Expected available in 55 seconds.\"\n}"
+ },
+ {
+  "page": "troubleshooting/common-problems",
+  "code": "django.db.utils.OperationalError: no such table: products_product\ndjango.db.utils.OperationalError: no such table: token_blacklist_outstandingtoken"
+ },
+ {
+  "page": "troubleshooting/common-problems",
+  "code": "ModuleNotFoundError: No module named 'backend.settings'"
+ },
+ {
+  "page": "best-practices/security",
+  "code": "def validate_price(self, value):\n    if value <= 0:\n        raise serializers.ValidationError(\"Price must be greater than zero\")\n    return value"
+ },
+ {
+  "page": "best-practices/security",
+  "code": "import uuid\nfrom pathlib import Path\n\ndef product_image_path(instance, filename):\n    return f\"products/{uuid.uuid4().hex}{Path(filename).suffix.lower()}\"\n\nimage = models.ImageField(upload_to=product_image_path)"
+ },
+ {
+  "page": "best-practices/security",
+  "code": "import os\n\nSECRET_KEY = os.environ[\"DJANGO_SECRET_KEY\"]\nDEBUG = os.environ.get(\"DJANGO_DEBUG\", \"False\") == \"True\"\nALLOWED_HOSTS = os.environ.get(\"DJANGO_ALLOWED_HOSTS\", \"\").split(\",\")"
+ },
+ {
+  "page": "best-practices/security",
+  "code": "DJANGO_SECRET_KEY=change-me-to-a-long-random-string\nDJANGO_DEBUG=True\nDJANGO_ALLOWED_HOSTS=127.0.0.1,localhost"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "from rest_framework.pagination import PageNumberPagination\n\n@api_view(['GET'])\n@permission_classes([IsAuthenticated])\ndef get_products(request):\n    products = Product.objects.order_by('-created_at')   # pagination needs a stable order\n\n    paginator = PageNumberPagination()\n    paginator.page_size = 10\n    page = paginator.paginate_queryset(products, request)\n\n    serializer = ProductSerializer(page, many=True, context={'request': request})\n    return paginator.get_paginated_response(serializer.data)"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "{\n  \"count\": 23,\n  \"next\": \"http://127.0.0.1:8000/api/products/?page=3\",\n  \"previous\": \"http://127.0.0.1:8000/api/products/\",\n  \"results\": [ ... ]\n}"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "from decimal import Decimal, InvalidOperation\n\nproducts = Product.objects.all()\n\nmin_price = request.query_params.get('min_price')\nif min_price:\n    try:\n        products = products.filter(price__gte=Decimal(min_price))\n    except InvalidOperation:\n        return Response({\"min_price\": [\"A valid number is required.\"]},\n                        status=status.HTTP_400_BAD_REQUEST)"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "from django.db.models import Q\n\nq = request.query_params.get('search')\nif q:\n    products = products.filter(Q(name__icontains=q) | Q(description__icontains=q))"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "from django.conf import settings\n\nclass Product(models.Model):\n    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,\n                              related_name='products', null=True)\n    ..."
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "# create_product\nserializer.save(owner=request.user)\n\n# update_product / delete_product, after get_object_or_404\nif product.owner != request.user:\n    return Response({\"detail\": \"You do not own this product.\"},\n                    status=status.HTTP_403_FORBIDDEN)"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "import io\nimport shutil\nimport tempfile\n\nfrom django.contrib.auth.models import User\nfrom django.core.files.uploadedfile import SimpleUploadedFile\nfrom django.test import override_settings\nfrom PIL import Image\nfrom rest_framework import status\nfrom rest_framework.test import APITestCase\n\nTEMP_MEDIA = tempfile.mkdtemp()\n\n\ndef make_png(name='test.png'):\n    buffer = io.BytesIO()\n    Image.new('RGB', (10, 10), 'teal').save(buffer, 'PNG')\n    return SimpleUploadedFile(name, buffer.getvalue(), content_type='image/png')\n\n\n@override_settings(MEDIA_ROOT=TEMP_MEDIA)\nclass ProductApiTests(APITestCase):\n\n    @classmethod\n    def tearDownClass(cls):\n        shutil.rmtree(TEMP_MEDIA, ignore_errors=True)\n        super().tearDownClass()\n\n    def setUp(self):\n        User.objects.create_user('tester', 'tester@example.com', 'pass12345')\n        res = self.client.post(\n            '/api/login/',\n            {'username': 'tester', 'password': 'pass12345'},\n            format='json',\n        )\n        self.client.credentials(HTTP_AUTHORIZATION=f\"Bearer {res.data['access']}\")\n\n    def test_list_requires_authentication(self):\n        self.client.credentials()  # remove the token\n        res = self.client.get('/api/products/')\n        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)\n\n    def test_create_product_with_image(self):\n        res = self.client.post(\n            '/api/products/create/',\n            {'name': 'Mouse', 'description': 'Wireless', 'price': '25.99', 'image': make_png()},\n            format='multipart',\n        )\n        self.assertEqual(res.status_code, status.HTTP_201_CREATED)\n        self.assertEqual(res.data['data']['price'], '25.99')\n\n    def test_create_rejects_json(self):\n        res = self.client.post('/api/products/create/', {'name': 'Mouse'}, format='json')\n        self.assertEqual(res.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)\n\n    def test_patch_updates_only_sent_fields(self):\n        created = self.client.post(\n            '/api/products/create/',\n            {'name': 'Mouse', 'description': 'Wireless', 'price': '25.99', 'image': make_png()},\n            format='multipart',\n        ).data['data']\n        res = self.client.patch(\n            f\"/api/products/{created['id']}/update/\", {'price': '19.99'}, format='multipart'\n        )\n        self.assertEqual(res.status_code, status.HTTP_200_OK)\n        self.assertEqual(res.data['data']['price'], '19.99')\n        self.assertEqual(res.data['data']['name'], 'Mouse')"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "python manage.py test products"
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "Found 4 test(s).\nCreating test database for alias 'default'...\nSystem check identified no issues (0 silenced).\n....\n----------------------------------------------------------------------\nRan 4 tests in 28.997s\n\nOK\nDestroying test database for alias 'default'..."
+ },
+ {
+  "page": "best-practices/improvements",
+  "code": "STORAGES = {\n    \"default\": {\"BACKEND\": \"storages.backends.s3.S3Storage\"},\n    \"staticfiles\": {\"BACKEND\": \"django.contrib.staticfiles.storage.StaticFilesStorage\"},\n}\nAWS_STORAGE_BUCKET_NAME = os.environ[\"AWS_STORAGE_BUCKET_NAME\"]\nAWS_S3_REGION_NAME = os.environ.get(\"AWS_S3_REGION_NAME\", \"eu-central-1\")"
+ }
+]

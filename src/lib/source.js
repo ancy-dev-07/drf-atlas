@@ -12,6 +12,21 @@ import appUrlsPy from '../source/products__urls.py.txt?raw';
 import adminPy from '../source/products__admin.py.txt?raw';
 import appsPy from '../source/products__apps.py.txt?raw';
 import migrationPy from '../source/products__migrations__0001_initial.py.txt?raw';
+// Frontend (React) files used by the Frontend and Authentication pages
+import packageJson from '../source/frontend__package.json.txt?raw';
+import indexHtml from '../source/frontend__index.html.txt?raw';
+import appCss from '../source/frontend__src__App.css.txt?raw';
+import envFile from '../source/frontend__.env.txt?raw';
+import viteConfigJs from '../source/frontend__vite.config.js.txt?raw';
+import mainJsx from '../source/frontend__src__main.jsx.txt?raw';
+import appJsx from '../source/frontend__src__App.jsx.txt?raw';
+import apiJs from '../source/frontend__src__services__api.js.txt?raw';
+import authServiceJs from '../source/frontend__src__services__authService.js.txt?raw';
+import authContextJsx from '../source/frontend__src__context__AuthContext.jsx.txt?raw';
+import protectedRouteJsx from '../source/frontend__src__components__ProtectedRoute.jsx.txt?raw';
+import navbarJsx from '../source/frontend__src__components__Navbar.jsx.txt?raw';
+import loginJsx from '../source/frontend__src__pages__Login.jsx.txt?raw';
+import registerJsx from '../source/frontend__src__pages__Register.jsx.txt?raw';
 
 const norm = (s) => s.replace(/\r\n/g, '\n');
 
@@ -25,6 +40,20 @@ export const SRC = {
   admin: norm(adminPy),
   apps: norm(appsPy),
   migration: norm(migrationPy),
+  packageJson: norm(packageJson),
+  indexHtml: norm(indexHtml),
+  appCss: norm(appCss),
+  env: norm(envFile),
+  viteConfig: norm(viteConfigJs),
+  main: norm(mainJsx),
+  app: norm(appJsx),
+  api: norm(apiJs),
+  authService: norm(authServiceJs),
+  authContext: norm(authContextJsx),
+  protectedRoute: norm(protectedRouteJsx),
+  navbar: norm(navbarJsx),
+  login: norm(loginJsx),
+  register: norm(registerJsx),
 };
 
 function trimBlank(lines) {
@@ -92,23 +121,79 @@ export function whole(src) {
 // Frequently used excerpts
 export const CODE = {
   model: whole(SRC.models),
-  registerSerializer: pyBlock(SRC.serializers, 'class RegisterSerializer'),
+  serializerImports: between(SRC.serializers, /^from rest_framework import serializers/, /^class RegisterSerializer/),
   productSerializer: pyBlock(SRC.serializers, 'class ProductSerializer'),
-  register: pyBlock(SRC.views, 'def register'),
   createProduct: pyBlock(SRC.views, 'def create_product'),
-  logout: pyBlock(SRC.views, 'def logout'),
   getProducts: pyBlock(SRC.views, 'def get_products'),
   getProduct: pyBlock(SRC.views, 'def get_product'),
   updateProduct: pyBlock(SRC.views, 'def update_product'),
   deleteProduct: pyBlock(SRC.views, 'def delete_product'),
-  viewImports: between(SRC.views, /^from django\.contrib\.auth\.models/, /^@api_view/),
+  // All imports at the top of views.py (up to the first "# ====" section line).
+  viewImports: between(SRC.views, /^from django\.conf import settings/, /^# ={10,}/),
   appUrls: whole(SRC.appUrls),
   rootUrls: between(SRC.rootUrls, /^from django\.contrib import admin/),
   installedApps: bracketBlock(SRC.settings, /^INSTALLED_APPS/),
+  middleware: bracketBlock(SRC.settings, /^MIDDLEWARE/),
   databases: bracketBlock(SRC.settings, /^DATABASES/),
-  passwordValidators: bracketBlock(SRC.settings, /^AUTH_PASSWORD_VALIDATORS/),
-  restAndJwt: between(SRC.settings, /^from datetime import timedelta/, /^MEDIA_URL/),
-  media: between(SRC.settings, /^MEDIA_URL/),
+  restFramework: bracketBlock(SRC.settings, /^REST_FRAMEWORK = \{/),
+  // Up to the next "# ----" section line (the CORS settings that follow are not media).
+  media: between(SRC.settings, /^MEDIA_URL/, /^# -{10,}/),
   admin: whole(SRC.admin),
+  apps: whole(SRC.apps),
   migration: whole(SRC.migration),
+};
+
+const SECTION = /^\/\/ -{10,}/; // "// -----" section lines in api.js
+
+// Authentication excerpts (backend + frontend)
+export const AUTH = {
+  // settings.py
+  passwordValidators: bracketBlock(SRC.settings, /^AUTH_PASSWORD_VALIDATORS/),
+  timedelta: between(SRC.settings, /^from datetime import timedelta/, /^# -{10,}/),
+  simpleJwt: bracketBlock(SRC.settings, /^SIMPLE_JWT = \{/),
+  cors: between(SRC.settings, /^CORS_ALLOWED_ORIGINS/, /^# -{10,}/),
+  csrf: between(SRC.settings, /^CSRF_TRUSTED_ORIGINS/, /^# -{10,}/),
+  refreshCookie: between(SRC.settings, /^REFRESH_COOKIE_NAME/),
+  // serializers.py
+  registerSerializer: pyBlock(SRC.serializers, 'class RegisterSerializer'),
+  // views.py
+  csrfCheck: pyBlock(SRC.views, 'class CSRFCheck'),
+  enforceCsrf: pyBlock(SRC.views, 'def enforce_csrf'),
+  setRefreshCookie: pyBlock(SRC.views, 'def set_refresh_cookie'),
+  deleteRefreshCookie: pyBlock(SRC.views, 'def delete_refresh_cookie'),
+  userData: pyBlock(SRC.views, 'def user_data'),
+  getCsrfToken: pyBlock(SRC.views, 'def get_csrf_token'),
+  register: pyBlock(SRC.views, 'def register'),
+  login: pyBlock(SRC.views, 'def login'),
+  refresh: pyBlock(SRC.views, 'def refresh_access_token'),
+  logout: pyBlock(SRC.views, 'def logout'),
+  // frontend
+  packageScripts: bracketBlock(SRC.packageJson, /^  "scripts"/),
+  packageDeps: bracketBlock(SRC.packageJson, /^  "dependencies"/),
+  packageDevDeps: bracketBlock(SRC.packageJson, /^  "devDependencies"/),
+  indexHtml: whole(SRC.indexHtml),
+  appCss: whole(SRC.appCss),
+  env: whole(SRC.env),
+  viteConfig: whole(SRC.viteConfig),
+  main: whole(SRC.main),
+  app: whole(SRC.app),
+  apiInstance: between(SRC.api, /^import axios/, /^\/\/ Shown when/),
+  apiState: between(SRC.api, /^\/\/ Shown when/, SECTION),
+  apiCsrf: between(SRC.api, /^\/\/ GET \/api\/csrf\//, SECTION),
+  apiRequestInterceptor: between(SRC.api, /^const UNSAFE_METHODS/, SECTION),
+  apiRefresh: between(SRC.api, /^function wait/, SECTION),
+  apiResponseInterceptor: between(SRC.api, /^api\.interceptors\.response/, SECTION),
+  apiErrors: between(SRC.api, /^export function getErrorMessage/),
+  authService: whole(SRC.authService),
+  authContextImports: between(SRC.authContext, /^import \{ createContext/, /^export function AuthProvider/),
+  authContextState: between(SRC.authContext, /^export function AuthProvider/, /^ {2}\/\/ Let the Axios interceptor/),
+  authContextEffects: between(SRC.authContext, /^ {2}\/\/ Let the Axios interceptor/, /^  async function login/),
+  authContextActions: between(SRC.authContext, /^  async function login/, /^  const value = /),
+  authContextValue: between(SRC.authContext, /^  const value = /),
+  protectedRoute: whole(SRC.protectedRoute),
+  navbar: whole(SRC.navbar),
+  loginLogic: between(SRC.login, /^import /, /^  return \(/),
+  loginAlerts: between(SRC.login, /\{\/\* e\.g\. "Account created"/, /<label htmlFor="username">/),
+  registerLogic: between(SRC.register, /^import /, /^  function renderField/),
+  registerField: between(SRC.register, /^  function renderField/, /^  return \(/),
 };

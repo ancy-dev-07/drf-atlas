@@ -42,223 +42,6 @@ const BEARER = ['Authorization', 'Bearer <access_token>', 'Yes'];
 
 export const endpoints = [
   {
-    slug: 'api/register',
-    title: 'Register user',
-    method: 'POST',
-    path: '/api/register/',
-    auth: false,
-    view: 'register',
-    kind: 'json',
-    summary: 'Creates a new Django user account. This is the only product-app view that is open to anonymous users.',
-    headers: [['Content-Type', 'application/json', 'Yes']],
-    fields: [
-      ['username', 'string', 'Yes', 'Must be unique. Letters, digits and @ . + - _ only (Django username rules).'],
-      ['email', 'string', 'Send it', 'Must be a valid email address. See the warning below about omitting it.'],
-      ['password', 'string', 'Yes', 'Write-only: hashed with create_user() and never returned.'],
-    ],
-    request: `{
-  "username": "atlas_dev",
-  "email": "dev@example.com",
-  "password": "StrongPass#2026"
-}`,
-    success: { status: 201, text: 'Created', body: `{
-  "message": "User registered successfully",
-  "user": {
-    "id": 1,
-    "username": "atlas_dev",
-    "email": "dev@example.com"
-  }
-}` },
-    errors: [
-      { status: 400, when: 'Username already taken', body: `{
-  "username": [
-    "A user with that username already exists."
-  ]
-}` },
-      { status: 400, when: 'Required field missing', body: `{
-  "password": [
-    "This field is required."
-  ]
-}` },
-      { status: 400, when: 'Malformed email', body: `{
-  "email": [
-    "Enter a valid email address."
-  ]
-}` },
-    ],
-    explain: (
-      <>
-        <p>
-          The view passes <code>request.data</code> to <code>RegisterSerializer</code>. When validation succeeds,
-          <code> serializer.save()</code> calls the serializer’s custom <code>create()</code>, which uses
-          <code> User.objects.create_user()</code> so the password is stored as a salted hash rather than plain text.
-          Because <code>password</code> is declared <code>write_only=True</code>, it is excluded from <code>serializer.data</code>.
-        </p>
-        <p>
-          <code>@permission_classes([AllowAny])</code> overrides the project-wide <code>IsAuthenticated</code> default.
-          Registration does <strong>not</strong> return tokens: call <L to="api/login">Login</L> afterwards.
-        </p>
-      </>
-    ),
-    warning: (
-      <>
-        Always send <code>email</code>. Django’s <code>User.email</code> is optional, so the serializer accepts a request
-        without it, but <code>create()</code> reads <code>validated_data['email']</code>, which raises a <code>KeyError</code> and
-        returns <strong>500 Internal Server Error</strong>. See <L to="best-practices/improvements" s="known-limitations-of-the-current-code">Known limitations</L>.
-      </>
-    ),
-  },
-  {
-    slug: 'api/login',
-    title: 'Login (obtain tokens)',
-    nav: 'Login',
-    method: 'POST',
-    path: '/api/login/',
-    auth: false,
-    view: 'TokenObtainPairView (Simple JWT)',
-    kind: 'json',
-    summary: 'Validates a username and password and returns a refresh/access token pair. This project mounts Simple JWT’s TokenObtainPairView at /api/login/ instead of the default /api/token/.',
-    headers: [['Content-Type', 'application/json', 'Yes']],
-    fields: [
-      ['username', 'string', 'Yes', 'The registered username.'],
-      ['password', 'string', 'Yes', 'The plain-text password; compared against the stored hash.'],
-    ],
-    request: `{
-  "username": "atlas_dev",
-  "password": "StrongPass#2026"
-}`,
-    success: { status: 200, text: 'OK', body: `{
-  "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoicmVmcmVzaCIs...",
-  "access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwi..."
-}` },
-    errors: [
-      { status: 401, when: 'Wrong username or password, or inactive user', body: `{
-  "detail": "No active account found with the given credentials"
-}` },
-      { status: 400, when: 'Field missing', body: `{
-  "username": [
-    "This field is required."
-  ],
-  "password": [
-    "This field is required."
-  ]
-}` },
-    ],
-    explain: (
-      <>
-        <p>
-          <code>TokenObtainPairView</code> sets <code>authentication_classes = ()</code> and <code>permission_classes = ()</code>, so it
-          ignores the global <code>IsAuthenticated</code> default and any <code>Authorization</code> header you send. It calls Django’s
-          <code> authenticate()</code>; on success it creates a <code>RefreshToken</code> for the user and derives the access token from it.
-        </p>
-        <p>
-          With <code>SIMPLE_JWT</code> in <code>settings.py</code>, the access token lives <strong>30 minutes</strong> and the refresh token
-          <strong> 1 day</strong>. Because the <code>token_blacklist</code> app is installed, the refresh token is also recorded as an
-          <code> OutstandingToken</code> row so it can be blacklisted at logout.
-        </p>
-      </>
-    ),
-    warning: <>The login URL is <code>/api/login/</code>. There is no <code>/api/token/</code> route in this project; requesting it returns 404.</>,
-  },
-  {
-    slug: 'api/token-refresh',
-    title: 'Refresh access token',
-    nav: 'Refresh token',
-    method: 'POST',
-    path: '/api/token/refresh/',
-    auth: false,
-    view: 'TokenRefreshView (Simple JWT)',
-    kind: 'json',
-    summary: 'Exchanges a valid refresh token for a new access token.',
-    headers: [['Content-Type', 'application/json', 'Yes']],
-    fields: [['refresh', 'string', 'Yes', 'The refresh token returned by /api/login/.']],
-    request: `{
-  "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoicmVmcmVzaCIs..."
-}`,
-    success: { status: 200, text: 'OK', body: `{
-  "access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwi..."
-}` },
-    errors: [
-      { status: 401, when: 'Refresh token was blacklisted by /api/logout/', body: `{
-  "detail": "Token is blacklisted",
-  "code": "token_not_valid"
-}` },
-      { status: 401, when: 'Refresh token older than 1 day', body: `{
-  "detail": "Token is expired",
-  "code": "token_not_valid"
-}` },
-      { status: 401, when: 'Garbage or tampered token', body: `{
-  "detail": "Token is invalid",
-  "code": "token_not_valid"
-}` },
-      { status: 401, when: 'An access token was sent instead of a refresh token', body: `{
-  "detail": "Token has wrong type",
-  "code": "token_not_valid"
-}` },
-    ],
-    explain: (
-      <>
-        <p>
-          Only <code>access</code> is returned. <code>ROTATE_REFRESH_TOKENS</code> is not set in <code>SIMPLE_JWT</code> (Simple JWT
-          defaults it to <code>False</code>), so the client keeps using the <em>same</em> refresh token until it expires one day after
-          login or is blacklisted.
-        </p>
-        <p>
-          Like the login view, this view has no authentication or permission classes. Do not send the expired access token in
-          an <code>Authorization</code> header: it is not needed and is ignored.
-        </p>
-      </>
-    ),
-  },
-  {
-    slug: 'api/logout',
-    title: 'Logout',
-    method: 'POST',
-    path: '/api/logout/',
-    auth: true,
-    view: 'logout',
-    kind: 'json',
-    summary: 'Blacklists the supplied refresh token so it can no longer be used to obtain access tokens.',
-    headers: [BEARER, ['Content-Type', 'application/json', 'Yes']],
-    fields: [['refresh', 'string', 'Yes', 'The refresh token to revoke.']],
-    request: `{
-  "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoicmVmcmVzaCIs..."
-}`,
-    success: { status: 205, text: 'Reset Content', body: `{
-  "message": "Logout successful"
-}` },
-    errors: [
-      { status: 400, when: 'No "refresh" key in the body', body: `{
-  "error": "Refresh token is required"
-}` },
-      { status: 400, when: 'Token is invalid, expired, or already blacklisted', body: `{
-  "error": "Invalid or already blacklisted refresh token"
-}` },
-      ERR.noToken,
-      ERR.badToken,
-    ],
-    explain: (
-      <>
-        <p>
-          The request needs <strong>two</strong> tokens: the access token in the <code>Authorization</code> header (to pass
-          <code> IsAuthenticated</code>) and the refresh token in the JSON body (the token being revoked).
-          <code> RefreshToken(refresh_token)</code> verifies the token, then <code>token.blacklist()</code> creates a
-          <code> BlacklistedToken</code> row. Any exception in that block is reported as the same generic 400 message.
-        </p>
-        <p>
-          Logout does not invalidate the current access token. It remains valid until its 30-minute lifetime ends; the client
-          should discard it immediately.
-        </p>
-      </>
-    ),
-    warning: (
-      <>
-        The view returns <strong>205 Reset Content</strong> with a JSON body. HTTP says a 205 response should not carry content,
-        so some clients hide the body. The status code alone tells you logout succeeded.
-      </>
-    ),
-  },
-  {
     slug: 'api/products-create',
     title: 'Create product',
     method: 'POST',
@@ -267,6 +50,14 @@ export const endpoints = [
     view: 'create_product',
     kind: 'multipart',
     summary: 'Creates a product, including its image, from a multipart/form-data request.',
+    use: 'Call this to add a new product. The body must be a form with a file, not JSON.',
+    flow: [
+      'The access token is checked (401 if missing or invalid).',
+      'MultiPartParser splits the form into text fields and an UploadedFile (415 if the body is JSON).',
+      'ProductSerializer validates every field, then validate_image() checks size and extension (400 with field errors otherwise).',
+      'serializer.save() writes the image to media/products/ and inserts the row; Django fills in id and created_at.',
+      'The view returns 201 with the saved product under "data".',
+    ],
     headers: [BEARER, ['Content-Type', 'multipart/form-data; boundary=…', 'Set automatically']],
     fields: [
       ['name', 'text', 'Yes', 'Up to 100 characters.'],
@@ -338,6 +129,13 @@ image        [file] mouse.png`,
     view: 'get_products',
     kind: 'none',
     summary: 'Returns every product in the database.',
+    use: 'Call this to show the catalogue, or to find the id of a product you want to view, update or delete.',
+    flow: [
+      'The access token is checked (401 if missing or invalid).',
+      'Product.objects.all() prepares a query for every product.',
+      'ProductSerializer(products, many=True) runs the query and converts each product to a dictionary.',
+      'The view returns 200 with the list under "data", even when it is empty.',
+    ],
     headers: [BEARER],
     fields: [],
     success: { status: 200, text: 'OK', body: `{
@@ -377,6 +175,13 @@ image        [file] mouse.png`,
     view: 'get_product',
     kind: 'none',
     summary: 'Returns one product by its integer primary key.',
+    use: 'Call this to show one product’s details.',
+    flow: [
+      'The URL pattern captures the id; a non-numeric id never reaches the view (HTML 404).',
+      'The access token is checked (401 if missing or invalid).',
+      'get_object_or_404 loads the product or stops with a JSON 404.',
+      'ProductSerializer(product) converts it, and the view returns 200 with the object under "data".',
+    ],
     headers: [BEARER],
     fields: [],
     params: [['id', 'integer', 'Product primary key. The <int:pk> converter rejects non-digits with a Django 404 page before the view runs.']],
@@ -403,6 +208,14 @@ image        [file] mouse.png`,
     view: 'update_product',
     kind: 'multipart',
     summary: 'Replaces a product. Every writable field, including a new image file, must be sent.',
+    use: 'Call this when the client sends a complete new version of the product, including an image file.',
+    flow: [
+      'The access token is checked, then get_object_or_404 loads the product (404 if it doesn’t exist).',
+      'partial is False because the method is PUT, so every writable field is required.',
+      'ProductSerializer validates all four fields, including the new image (400 if anything is missing or invalid).',
+      'serializer.save() calls update(): the new image is stored, each field is overwritten, and the row is saved.',
+      'The view returns 200 with the updated product.',
+    ],
     headers: [BEARER, ['Content-Type', 'multipart/form-data; boundary=…', 'Set automatically']],
     params: [['id', 'integer', 'Product primary key.']],
     fields: [
@@ -457,6 +270,14 @@ image        [file] mouse-pro.png`,
     view: 'update_product',
     kind: 'multipart',
     summary: 'Updates only the fields you send. Other fields keep their current values.',
+    use: 'Call this to change one or a few fields, for example only the price or only the image.',
+    flow: [
+      'The access token is checked, then get_object_or_404 loads the product (404 if it doesn’t exist).',
+      'partial is True because the method is PATCH, so absent fields are skipped.',
+      'Only the fields that were sent are validated; validate_image() runs only if a new file was sent.',
+      'serializer.save() calls update(), which changes just those fields and saves the row.',
+      'The view returns 200 with the full product, showing old and new values together.',
+    ],
     headers: [BEARER, ['Content-Type', 'multipart/form-data; boundary=…', 'Set automatically']],
     params: [['id', 'integer', 'Product primary key.']],
     fields: [
@@ -507,6 +328,13 @@ image        [file] mouse-pro.png`,
     view: 'delete_product',
     kind: 'none',
     summary: 'Deletes a product permanently.',
+    use: 'Call this to remove a product permanently. There is no undo.',
+    flow: [
+      'The access token is checked (401 if missing or invalid).',
+      'get_object_or_404 loads the product (404 if it doesn’t exist or was already deleted).',
+      'product.delete() removes the database row. The image file stays in media/products/.',
+      'The view returns 200 with a confirmation message.',
+    ],
     headers: [BEARER],
     params: [['id', 'integer', 'Product primary key.']],
     fields: [],

@@ -1,33 +1,32 @@
-
 from django.urls import path
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView
+
+from .views import (
+    # Authentication
+    get_csrf_token,
+    register,
+    login,
+    refresh_access_token,
+    logout,
+    # Products
+    create_product,
+    get_products,
+    get_product,
+    update_product,
+    delete_product,
 )
 
-from .views import register, create_product,logout,get_products,get_product,update_product,delete_product
-
 urlpatterns = [
+    # Authentication
+    path('csrf/', get_csrf_token, name='csrf'),
     path('register/', register, name='register'),
-
-    path('login/', TokenObtainPairView.as_view(), name='token'),
-
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-
+    path('login/', login, name='login'),
+    path('token/refresh/', refresh_access_token, name='token_refresh'),
     path('logout/', logout, name='logout'),
 
-
+    # Products (unchanged)
     path('products/create/', create_product, name='create_product'),
-      path('products/', get_products, name='get_products'),
-
-path('products/<int:pk>/', get_product, name='get_product'),
-path('products/<int:pk>/update/', update_product, name='update_product'),
-path(
-    'products/<int:pk>/delete/',
-    delete_product,
-    name='delete_product'
-),
-
+    path('products/', get_products, name='get_products'),
+    path('products/<int:pk>/', get_product, name='get_product'),
+    path('products/<int:pk>/update/', update_product, name='update_product'),
+    path('products/<int:pk>/delete/', delete_product, name='delete_product'),
 ]

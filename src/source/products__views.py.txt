@@ -1,21 +1,113 @@
-
+from django.conf import settings
+from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from rest_framework.decorators import api_view, permission_classes
+from django.core.exceptions import ObjectDoesNotExist
+from django.middleware.csrf import CsrfViewMiddleware, get_token
+from django.shortcuts import get_object_or_404
+
+from rest_framework import status
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    parser_classes,
+    permission_classes,
+    throttle_classes,
+    throttle_scope,
+)
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework.throttling import ScopedRateThrottle
 
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from .models import Product
+from .serializers import ProductSerializer, RegisterSerializer
 
-from .serializers import RegisterSerializer,ProductSerializer
-from django.shortcuts import get_object_or_404
-from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.decorators import parser_classes
+
+# ======================================================================
+# CSRF protection for cookie-based endpoints
+# ======================================================================
+#
+# DRF wraps every @api_view in Django's csrf_exempt, so Django's
+# CsrfViewMiddleware never checks these views. For the endpoints that
+# rely on the refresh-token cookie (login, refresh, logout) we run
+# Django's own CSRF check ourselves.
+
+class CSRFCheck(CsrfViewMiddleware):
+    """Django's CSRF middleware, changed to return the failure reason
+    as text instead of building an HTML 403 page."""
+
+    def _reject(self, request, reason):
+        return reason
+
+
+def enforce_csrf(request):
+    """Raise a 403 error unless the request carries a valid CSRF token."""
+    check = CSRFCheck(lambda req: None)
+    check.process_request(request)
+    reason = check.process_view(request, None, (), {})
+    if reason:
+        raise PermissionDenied(f"CSRF Failed: {reason}")
+
+
+# ======================================================================
+# Refresh-token cookie helpers
+# ======================================================================
+
+def set_refresh_cookie(response, refresh_token):
+    """Store the refresh token in an HttpOnly cookie."""
+    response.set_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        max_age=settings.REFRESH_COOKIE_MAX_AGE,
+        httponly=settings.REFRESH_COOKIE_HTTPONLY,
+        secure=settings.REFRESH_COOKIE_SECURE,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+        path=settings.REFRESH_COOKIE_PATH,
+    )
+
+
+def delete_refresh_cookie(response):
+    """Remove the refresh cookie. Path and SameSite must match how it was set."""
+    response.delete_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        path=settings.REFRESH_COOKIE_PATH,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+    )
+
+
+def user_data(user):
+    """The user information sent to the frontend (never the password)."""
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+    }
+
+
+# ======================================================================
+# Authentication endpoints
+# ======================================================================
+#
+# @authentication_classes([]) means DRF does not try to read an access
+# token on these endpoints, so an expired "Authorization: Bearer ..."
+# header can never block registration, login, refresh or logout.
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def get_csrf_token(request):
+    """Set the csrftoken cookie and return the same token in JSON."""
+    token = get_token(request)
+    return Response({"csrfToken": token}, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
+@authentication_classes([])
 @permission_classes([AllowAny])
 def register(request):
 
@@ -38,29 +130,127 @@ def register(request):
     )
 
 
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+@throttle_scope('login')  # limit set in settings: DEFAULT_THROTTLE_RATES['login']
+def login(request):
 
-# @api_view(['POST'])
-# @permission_classes([IsAuthenticated])
-# def create_product(request):
+    enforce_csrf(request)
 
-#     serializer = ProductSerializer(data=request.data)
+    username = request.data.get('username')
+    password = request.data.get('password')
 
-#     if serializer.is_valid():
-#         serializer.save()
+    if not username or not password:
+        return Response(
+            {"error": "Username and password are required"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
-#         return Response(
-#             {
-#                 "message": "Product created successfully",
-#                 "data": serializer.data
-#             },
-#             status=status.HTTP_201_CREATED
-#         )
+    user = authenticate(request, username=username, password=password)
 
-#     return Response(
-#         serializer.errors,
-#         status=status.HTTP_400_BAD_REQUEST
-#     )
+    if user is None:
+        return Response(
+            {"error": "Invalid username or password"},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
 
+    refresh = RefreshToken.for_user(user)
+
+    response = Response(
+        {
+            "message": "Login successful",
+            "access": str(refresh.access_token),
+            "user": user_data(user),
+        },
+        status=status.HTTP_200_OK
+    )
+
+    set_refresh_cookie(response, str(refresh))
+
+    return response
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def refresh_access_token(request):
+
+    enforce_csrf(request)
+
+    refresh_token = request.COOKIES.get(settings.REFRESH_COOKIE_NAME)
+
+    if not refresh_token:
+        return Response(
+            {"error": "Refresh token not found", "code": "refresh_token_missing"},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    # Simple JWT's own serializer checks the token and, because
+    # ROTATE_REFRESH_TOKENS is on, blacklists it and creates a new one.
+    serializer = TokenRefreshSerializer(data={"refresh": refresh_token})
+
+    try:
+        serializer.is_valid(raise_exception=True)
+    except (TokenError, AuthenticationFailed, ObjectDoesNotExist):
+        # Do NOT delete the cookie here. If two refresh requests race,
+        # the losing one must not wipe the new cookie the winner just set.
+        # "code" lets the frontend retry once: another browser tab may have
+        # just rotated this token, and the browser now holds the new one.
+        return Response(
+            {"error": "Refresh token is invalid or expired", "code": "refresh_token_invalid"},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    new_access = serializer.validated_data["access"]
+    user = User.objects.get(id=AccessToken(new_access)["user_id"])
+
+    response = Response(
+        {
+            "access": new_access,
+            "user": user_data(user),
+        },
+        status=status.HTTP_200_OK
+    )
+
+    # With rotation enabled, the serializer also returns a new refresh token.
+    new_refresh = serializer.validated_data.get("refresh")
+    if new_refresh:
+        set_refresh_cookie(response, new_refresh)
+
+    return response
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def logout(request):
+
+    enforce_csrf(request)
+
+    refresh_token = request.COOKIES.get(settings.REFRESH_COOKIE_NAME)
+
+    if refresh_token:
+        try:
+            RefreshToken(refresh_token).blacklist()
+        except TokenError:
+            # Already expired, invalid or blacklisted: nothing to revoke.
+            pass
+
+    response = Response(
+        {"message": "Logout successful"},
+        status=status.HTTP_200_OK
+    )
+
+    delete_refresh_cookie(response)
+
+    return response
+
+
+# ======================================================================
+# Product endpoints (unchanged)
+# ======================================================================
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -84,37 +274,6 @@ def create_product(request):
         serializer.errors,
         status=status.HTTP_400_BAD_REQUEST
     )
-
-
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def logout(request):
-
-    try:
-        refresh_token = request.data.get('refresh')
-
-        if not refresh_token:
-            return Response(
-                {"error": "Refresh token is required"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        token = RefreshToken(refresh_token)
-        token.blacklist()
-
-        return Response(
-            {"message": "Logout successful"},
-            status=status.HTTP_205_RESET_CONTENT
-        )
-
-    except Exception:
-        return Response(
-            {"error": "Invalid or already blacklisted refresh token"},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-
 
 
 @api_view(['GET'])
@@ -149,40 +308,6 @@ def get_product(request, pk):
         },
         status=status.HTTP_200_OK
     )
-
-
-
-
-
-# @api_view(['PUT', 'PATCH'])
-# @permission_classes([IsAuthenticated])
-# def update_product(request, pk):
-
-#     product = get_object_or_404(Product, id=pk)
-
-#     partial = request.method == 'PATCH'
-
-#     serializer = ProductSerializer(
-#         product,
-#         data=request.data,
-#         partial=partial
-#     )
-
-#     if serializer.is_valid():
-#         serializer.save()
-
-#         return Response(
-#             {
-#                 "message": "Product updated successfully",
-#                 "data": serializer.data
-#             },
-#             status=status.HTTP_200_OK
-#         )
-
-#     return Response(
-#         serializer.errors,
-#         status=status.HTTP_400_BAD_REQUEST
-#     )
 
 
 @api_view(['PUT', 'PATCH'])

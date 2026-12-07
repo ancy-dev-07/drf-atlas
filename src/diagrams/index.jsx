@@ -34,202 +34,82 @@ export function RequestLifecycleDiagram() {
   );
 }
 
-/* 2. JWT login + authenticated request -------------------------------- */
+/* 2. Login + a protected request -------------------------------------- */
 export function JwtFlowDiagram() {
   return (
-    <Figure title="JWT authentication workflow"
-      caption="Login exchanges credentials for a token pair once. Every later request carries only the access token; the server verifies its signature instead of looking up a session.">
-      <Sequence title="JWT authentication workflow" colW={180} actors={[
-        { label: 'Client', sub: 'Thunder Client / app' },
-        { label: '/api/login/', sub: 'TokenObtainPairView', tone: 'accent' },
-        { label: 'Product views', sub: '@api_view functions', tone: 'brass' },
+    <Figure title="Login and a protected request"
+      caption="Login returns the access token in JSON and the refresh token in an HttpOnly cookie. After that, every product request carries only the access token in the Authorization header.">
+      <Sequence title="Login and a protected request" colW={230} actors={[
+        { label: 'React app', sub: 'api.js · AuthContext' },
+        { label: 'Django views', sub: 'products/views.py', tone: 'accent' },
         { label: 'Database', sub: 'SQLite' },
       ]} steps={[
-        { from: 0, to: 1, label: 'POST {username, password}' },
-        { from: 1, to: 3, label: 'authenticate(): check hash' },
-        { from: 3, to: 1, label: 'User', kind: 'res' },
-        { from: 1, to: 3, label: 'save OutstandingToken' },
-        { from: 1, to: 1, label: 'sign with SECRET_KEY' },
-        { from: 1, to: 0, label: '200 {refresh, access}', kind: 'ok' },
-        { divider: 'every protected request' },
-        { from: 0, to: 2, label: 'Authorization: Bearer <access>' },
-        { from: 2, to: 2, label: 'verify signature + exp' },
-        { from: 2, to: 3, label: 'load User(user_id) · query' },
-        { from: 3, to: 2, label: 'rows', kind: 'res' },
-        { from: 2, to: 0, label: '200 {message, data}', kind: 'ok' },
+        { from: 0, to: 1, label: 'GET /api/csrf/' },
+        { from: 1, to: 0, label: '200 {csrfToken} + csrftoken cookie', kind: 'ok' },
+        { from: 0, to: 1, label: 'POST /api/login/ + X-CSRFToken' },
+        { from: 1, to: 1, label: 'throttle · enforce_csrf' },
+        { from: 1, to: 2, label: 'authenticate(): check password' },
+        { from: 2, to: 1, label: 'User', kind: 'res' },
+        { from: 1, to: 1, label: 'RefreshToken.for_user(user)' },
+        { from: 1, to: 0, label: '200 {access, user} + refresh cookie', kind: 'ok' },
+        { divider: 'every product request' },
+        { from: 0, to: 1, label: 'Authorization: Bearer <access>' },
+        { from: 1, to: 1, label: 'JWTAuthentication + IsAuthenticated' },
+        { from: 1, to: 2, label: 'load User · query products' },
+        { from: 2, to: 1, label: 'rows', kind: 'res' },
+        { from: 1, to: 0, label: '200 {message, data}', kind: 'ok' },
       ]} />
     </Figure>
   );
 }
 
-/* 3. Refresh workflow ------------------------------------------------ */
+/* 3. Refresh ------------------------------------------------------------ */
 export function RefreshFlowDiagram() {
   return (
-    <Figure title="Refresh token workflow"
-      caption="When the 30-minute access token expires, the client trades its refresh token for a new access token. Because ROTATE_REFRESH_TOKENS is not enabled, the same refresh token is reused until it expires (1 day) or is blacklisted at logout.">
-      <Sequence title="Refresh token workflow" colW={186} actors={[
-        { label: 'Client' },
+    <Figure title="Refreshing an expired access token"
+      caption="The access token lasts 10 minutes. When a product request gets 401, the response interceptor in api.js calls /api/token/refresh/ once and retries the request. ROTATE_REFRESH_TOKENS and BLACKLIST_AFTER_ROTATION make each refresh token work only once.">
+      <Sequence title="Refresh flow" colW={160} actors={[
+        { label: 'React app', sub: 'api.js interceptor' },
         { label: 'Product views', tone: 'brass' },
-        { label: '/api/token/refresh/', sub: 'TokenRefreshView', tone: 'accent' },
+        { label: 'refresh view', sub: '/api/token/refresh/', tone: 'accent' },
         { label: 'Database', sub: 'token_blacklist' },
       ]} steps={[
         { from: 0, to: 1, label: 'Bearer <expired access>' },
         { from: 1, to: 0, label: '401 "Token is expired"', kind: 'err' },
-        { from: 0, to: 2, label: 'POST {"refresh": "…"}' },
-        { from: 2, to: 2, label: 'verify signature + exp' },
-        { from: 2, to: 3, label: 'is jti blacklisted?' },
-        { from: 3, to: 2, label: 'no', kind: 'res' },
-        { from: 2, to: 0, label: '200 {"access": "<new>"}', kind: 'ok' },
+        { from: 0, to: 2, label: 'POST + cookie + CSRF' },
+        { from: 2, to: 2, label: 'check CSRF + cookie' },
+        { from: 2, to: 3, label: 'blacklist old token' },
+        { from: 3, to: 2, label: 'ok', kind: 'res' },
+        { from: 2, to: 0, label: '200 access + new cookie', kind: 'ok' },
         { from: 0, to: 1, label: 'retry: Bearer <new access>' },
         { from: 1, to: 0, label: '200 OK', kind: 'ok' },
-        { divider: 'after POST /api/logout/' },
-        { from: 0, to: 2, label: 'POST {"refresh": "…"}' },
-        { from: 2, to: 3, label: 'is jti blacklisted?' },
-        { from: 3, to: 2, label: 'yes', kind: 'res' },
-        { from: 2, to: 0, label: '401 "Token is blacklisted"', kind: 'err' },
+        { divider: 'cookie missing, expired or used' },
+        { from: 0, to: 2, label: 'POST /api/token/refresh/' },
+        { from: 2, to: 0, label: '401 refresh_token_…', kind: 'err' },
+        { from: 0, to: 0, label: 'onExpired(): user = null' },
       ]} />
     </Figure>
   );
 }
 
-/* 4. Logout ----------------------------------------------------------- */
+/* 4. Logout ------------------------------------------------------------- */
 export function LogoutFlowDiagram() {
   return (
-    <Figure title="Logout and blacklisting"
-      caption="Logout needs both tokens: the access token authenticates the request, and the refresh token in the body is the one that gets blacklisted.">
-      <Sequence title="Logout flow" colW={200} actors={[
-        { label: 'Client' },
-        { label: 'logout()', sub: 'POST /api/logout/', tone: 'brass' },
+    <Figure title="Logout"
+      caption="Logout sends no token in the body. The browser sends the refresh cookie by itself; Django blacklists that token and deletes the cookie. React forgets the access token and the user only after the server confirms.">
+      <Sequence title="Logout flow" colW={220} actors={[
+        { label: 'React app', sub: 'Navbar · AuthContext' },
+        { label: 'logout view', sub: 'POST /api/logout/', tone: 'brass' },
         { label: 'Database', sub: 'token_blacklist' },
       ]} steps={[
-        { from: 0, to: 1, label: 'Bearer <access> + {"refresh"}' },
-        { from: 1, to: 1, label: 'IsAuthenticated passes' },
-        { from: 1, to: 1, label: 'RefreshToken(refresh)' },
-        { from: 1, to: 2, label: 'token.blacklist()' },
+        { from: 0, to: 1, label: 'POST + cookie + X-CSRFToken' },
+        { from: 1, to: 1, label: 'enforce_csrf' },
+        { from: 1, to: 2, label: 'RefreshToken(cookie).blacklist()' },
         { from: 2, to: 1, label: 'BlacklistedToken row', kind: 'res' },
-        { from: 1, to: 0, label: '205 "Logout successful"', kind: 'ok' },
-        { divider: 'same refresh token again' },
-        { from: 0, to: 1, label: 'POST {"refresh"}' },
-        { from: 1, to: 1, label: 'TokenError: blacklisted' },
-        { from: 1, to: 0, label: '400 "Invalid or already …"', kind: 'err' },
+        { from: 1, to: 0, label: '200 + delete refresh cookie', kind: 'ok' },
+        { from: 0, to: 0, label: 'setAccessToken(null) · setUser(null)' },
+        { from: 0, to: 0, label: "navigate('/login')" },
       ]} />
-    </Figure>
-  );
-}
-
-/* 5. Token lifecycle timeline ---------------------------------------- */
-export function TokenLifecycleDiagram() {
-  const ids = useMarkerIds();
-  const W = 740;
-  const x0 = 150;
-  const pxPerH = 120; // first 3 hours linear
-  const breakX = x0 + 3 * pxPerH; // 510
-  const tailX = breakX + 40; // 550 => 23h
-  const endX = tailX + pxPerH; // 670 => 24h
-  const tx = (h) => (h <= 3 ? x0 + h * pxPerH : tailX + (h - 23) * pxPerH);
-  const access = [0, 0.5, 1, 1.5, 2, 2.5, 23, 23.5];
-  const laneY = { refresh: 40, access: 92, logout: 176 };
-
-  return (
-    <Figure title="Access and refresh token lifecycle"
-      caption="Lifetimes come from SIMPLE_JWT in settings.py: ACCESS_TOKEN_LIFETIME = 30 minutes, REFRESH_TOKEN_LIFETIME = 1 day. The axis is compressed between 3 h and 23 h. Bottom lane: blacklisting the refresh token at logout does not revoke an access token that is already issued; it stays valid until its own expiry.">
-      <svg viewBox={`0 0 ${W} 250`} width={W} role="img" aria-label="Token lifecycle timeline">
-        <title>Token lifecycle timeline</title>
-        <Markers ids={ids} />
-        {/* axis */}
-        <line x1={x0} x2={breakX} y1={140} y2={140} className="d-line" />
-        <line x1={tailX} x2={endX} y1={140} y2={140} className="d-line" />
-        <text x={(breakX + tailX) / 2} y={144} textAnchor="middle" className="d-faint">≈</text>
-        {[0, 1, 2, 3].map((h) => (
-          <g key={h}>
-            <line x1={tx(h)} x2={tx(h)} y1={136} y2={144} className="d-line" />
-            <text x={tx(h)} y={157} textAnchor="middle" className="d-mono">{h}h</text>
-          </g>
-        ))}
-        {[23, 24].map((h) => (
-          <g key={h}>
-            <line x1={tx(h)} x2={tx(h)} y1={136} y2={144} className="d-line" />
-            <text x={tx(h)} y={157} textAnchor="middle" className="d-mono">{h}h</text>
-          </g>
-        ))}
-
-        {/* refresh lane */}
-        <text x={14} y={laneY.refresh + 4} className="d-title">Refresh token</text>
-        <text x={14} y={laneY.refresh + 18} className="d-faint">one, from login</text>
-        <rect x={x0} y={laneY.refresh - 9} width={breakX - x0} height={18} rx="3" className="d-bar-refresh" />
-        <rect x={tailX} y={laneY.refresh - 9} width={endX - tailX} height={18} rx="3" className="d-bar-refresh" />
-        <text x={x0 + 8} y={laneY.refresh + 4} className="d-label" style={{ fill: 'var(--bg)' }}>REFRESH_TOKEN_LIFETIME = 1 day</text>
-        <line x1={endX} x2={endX} y1={laneY.refresh - 16} y2={laneY.access + 16} className="d-line danger dashed" />
-        <text x={endX + 6} y={laneY.refresh - 4} className="d-danger-text">expires</text>
-        <text x={endX + 6} y={laneY.refresh + 10} className="d-danger-text">→ log in</text>
-        <text x={endX + 6} y={laneY.refresh + 24} className="d-danger-text">again</text>
-
-        {/* access lane */}
-        <text x={14} y={laneY.access + 4} className="d-title">Access tokens</text>
-        <text x={14} y={laneY.access + 18} className="d-faint">a new one each refresh</text>
-        {access.map((h, i) => (
-          <g key={h}>
-            <rect x={tx(h) + 1} y={laneY.access - 9} width={pxPerH / 2 - 3} height={18} rx="3" className="d-bar-access" />
-            {i > 0 && h !== 23 && (
-              <line x1={tx(h)} y1={laneY.access - 26} x2={tx(h)} y2={laneY.access - 11}
-                className="d-line accent" markerEnd={`url(#${ids.acc})`} />
-            )}
-          </g>
-        ))}
-        <text x={tx(0) + 6} y={laneY.access + 4} className="d-label" style={{ fill: 'var(--bg)' }}>30m</text>
-        <text x={tx(0.5)} y={laneY.access - 30} textAnchor="middle" className="d-accent-text">POST /api/token/refresh/</text>
-
-        {/* logout lane */}
-        <text x={14} y={laneY.logout + 4} className="d-title">Logout at 20 min</text>
-        <text x={14} y={laneY.logout + 18} className="d-faint">what still works</text>
-        <rect x={x0} y={laneY.logout - 9} width={pxPerH / 3} height={18} rx="3" className="d-bar-refresh" />
-        <rect x={x0 + pxPerH / 3} y={laneY.logout - 9} width={breakX - x0 - pxPerH / 3} height={18} rx="3" className="d-bar-dead" opacity="0.25" />
-        <rect x={x0} y={laneY.logout + 13} width={pxPerH / 2 - 2} height={10} rx="2" className="d-bar-access" />
-        <line x1={x0 + pxPerH / 3} x2={x0 + pxPerH / 3} y1={laneY.logout - 18} y2={laneY.logout + 28} className="d-line danger" />
-        <text x={x0 + pxPerH / 3 + 6} y={laneY.logout - 14} className="d-danger-text">logout: refresh blacklisted</text>
-        <text x={x0 + pxPerH / 2 + 6} y={laneY.logout + 22} className="d-accent-text">access still valid until 30m</text>
-        <text x={x0 + 190} y={laneY.logout + 4} className="d-danger-text">refresh → 401 "Token is blacklisted"</text>
-
-        <rect x={x0} y={226} width={14} height={10} className="d-bar-refresh" />
-        <text x={x0 + 20} y={235} className="d-faint">refresh token</text>
-        <rect x={x0 + 120} y={226} width={14} height={10} className="d-bar-access" />
-        <text x={x0 + 140} y={235} className="d-faint">access token</text>
-        <rect x={x0 + 240} y={226} width={14} height={10} className="d-bar-dead" opacity="0.4" />
-        <text x={x0 + 260} y={235} className="d-faint">blacklisted / unusable</text>
-      </svg>
-    </Figure>
-  );
-}
-
-/* 6. JWT structure ---------------------------------------------------- */
-export function JwtStructureDiagram() {
-  const seg = [
-    { x: 20, w: 200, cls: 'accent', t: 'Header', lines: ['{', '  "alg": "HS256",', '  "typ": "JWT"', '}'] },
-    { x: 250, w: 250, cls: 'brass', t: 'Payload (claims)', lines: ['{', '  "token_type": "access",', '  "exp": 1795275000,', '  "iat": 1795273200,', '  "jti": "9f2c…",', '  "user_id": "1"', '}'] },
-    { x: 525, w: 205, cls: 'danger', t: 'Signature', lines: ['HMACSHA256(', '  base64url(header) + "." +', '  base64url(payload),', '  SECRET_KEY', ')'] },
-  ];
-  return (
-    <Figure title="Anatomy of a Simple JWT access token"
-      caption="A JWT is three base64url strings joined by dots. The header and payload are only encoded, not encrypted: anyone can read them. The signature is what makes them tamper-proof. Simple JWT signs with HS256 and Django’s SECRET_KEY by default.">
-      <svg viewBox="0 0 740 250" width={740} role="img" aria-label="JWT structure">
-        <title>JWT structure</title>
-        <text x={20} y={22} className="d-mono">
-          <tspan className="d-accent-text">eyJhbGciOiJIUzI1NiIs…</tspan>
-          <tspan>.</tspan>
-          <tspan className="d-brass-text">eyJ0b2tlbl90eXBlIjoiYWNjZXNz…</tspan>
-          <tspan>.</tspan>
-          <tspan className="d-danger-text">Kq3v8Zr0YbM1x…</tspan>
-        </text>
-        {seg.map((s) => (
-          <g key={s.t}>
-            <rect x={s.x} y={44} width={s.w} height={190} rx="4" className={`d-box ${s.cls}`} />
-            <text x={s.x + 12} y={66} className="d-title">{s.t}</text>
-            {s.lines.map((l, i) => (
-              <text key={i} x={s.x + 12} y={90 + i * 17} className="d-mono" xmlSpace="preserve">{l}</text>
-            ))}
-          </g>
-        ))}
-      </svg>
     </Figure>
   );
 }
@@ -343,13 +223,13 @@ export function ArchitectureDiagram() {
   );
   return (
     <Figure title="Project architecture"
-      caption="One Django project (config) with one app (products). DRF and Simple JWT are installed apps; Pillow is a library used by ImageField. Data lives in SQLite; uploaded files live on disk under media/.">
+      caption="One Django project (config) with one app (products). DRF, django-cors-headers and Simple JWT’s blacklist app are installed apps; Pillow is a library used by ImageField. Data lives in SQLite; uploaded files live on disk under media/.">
       <svg viewBox="0 0 780 560" width={780} role="img" aria-label="Project architecture">
         <title>Project architecture</title>
         <Markers ids={ids} />
         <text x={20} y={18} className="d-group-label">Clients</text>
         <Box x={20} y={28} w={230} h={54} t="Thunder Client" s="VS Code extension" tone="muted" />
-        <Box x={270} y={28} w={230} h={54} t="Frontend app" s="any HTTP client (optional)" tone="muted" />
+        <Box x={270} y={28} w={230} h={54} t="React frontend" s="frontend/ (separate project)" tone="muted" />
         {arrow(260, 84, 260, 124)}
         <text x={268} y={108} className="d-faint">HTTP · JSON or multipart · Bearer token</text>
 
@@ -357,7 +237,7 @@ export function ArchitectureDiagram() {
         <text x={26} y={146} className="d-group-label">Django project · backend/</text>
 
         <Box x={30} y={156} w={340} h={70} t="config/" s={['settings.py: REST_FRAMEWORK, SIMPLE_JWT, MEDIA', 'urls.py: admin/ · api/ → products · /media/']} tone="accent" />
-        <Box x={390} y={156} w={360} h={70} t="Installed third-party apps" s={['rest_framework', 'rest_framework_simplejwt.token_blacklist']} tone="brass" />
+        <Box x={390} y={156} w={360} h={70} t="Installed third-party apps" s={['rest_framework · corsheaders', 'rest_framework_simplejwt.token_blacklist']} tone="brass" />
 
         <rect x={30} y={240} width={720} height={194} rx="5" className="d-group" />
         <text x={42} y={258} className="d-group-label">App · products/</text>
@@ -368,7 +248,7 @@ export function ArchitectureDiagram() {
         {arrow(202, 301, 220, 301)}
         {arrow(382, 301, 400, 301)}
         {arrow(562, 301, 580, 301)}
-        <Box x={42} y={350} w={340} h={70} t="Simple JWT views" s={['TokenObtainPairView → /api/login/', 'TokenRefreshView → /api/token/refresh/']} tone="accent" />
+        <Box x={42} y={350} w={340} h={70} t="Authentication views" s={['csrf · register · login · refresh · logout', '(see the Authentication section)']} tone="accent" />
         <Box x={402} y={350} w={336} h={70} t="Pillow" s={['validates uploaded images for', 'ImageField']} tone="muted" />
 
         <text x={20} y={470} className="d-group-label">Storage</text>
@@ -381,49 +261,22 @@ export function ArchitectureDiagram() {
   );
 }
 
-/* 11. Frontend ↔ backend ---------------------------------------------- */
-export function FrontendBackendDiagram() {
-  return (
-    <Figure title="Frontend-to-backend communication"
-      caption="How a browser frontend would use this API. The backend side is implemented; the frontend and the CORS configuration it requires are not part of this project yet.">
-      <Sequence title="Frontend to backend" colW={190} actors={[
-        { label: 'User' },
-        { label: 'Frontend', sub: 'e.g. React + fetch' },
-        { label: 'DRF API', sub: 'http://127.0.0.1:8000', tone: 'accent' },
-        { label: '/media/', sub: 'image files' },
-      ]} steps={[
-        { from: 0, to: 1, label: 'submit login form' },
-        { from: 1, to: 2, label: 'POST /api/login/ (JSON)' },
-        { from: 2, to: 1, label: '200 {refresh, access}', kind: 'ok' },
-        { from: 1, to: 1, label: 'keep tokens' },
-        { from: 1, to: 2, label: 'GET /api/products/ + Bearer' },
-        { from: 2, to: 1, label: '200 {data: [...]}', kind: 'ok' },
-        { from: 1, to: 3, label: '<img src=API + image>' },
-        { from: 0, to: 1, label: 'add product form' },
-        { from: 1, to: 2, label: 'POST create/ (FormData)' },
-        { from: 2, to: 1, label: '201 {message, data}', kind: 'ok' },
-        { from: 2, to: 1, label: '401 when access expires', kind: 'err' },
-        { from: 1, to: 2, label: 'POST /api/token/refresh/' },
-      ]} />
-    </Figure>
-  );
-}
-
-/* 12. Complete application workflow ----------------------------------- */
+/* 12. Complete authentication workflow -------------------------------- */
 export function CompleteWorkflowDiagram() {
   return (
-    <Figure title="Complete application workflow"
-      caption="The full life of a client session against this API, in the order you would test it.">
-      <Flow title="Complete workflow" boxW={360} branchW={220} stages={[
-        { title: '1. Register', sub: ['POST /api/register/ → 201 user'], mono: true, tone: 'muted' },
-        { title: '2. Log in', sub: ['POST /api/login/ → {refresh, access}'], mono: true, tone: 'accent',
-          branch: { label: 'bad creds', title: '401', sub: ['No active account…'] } },
-        { title: '3. Work with products', sub: ['create · list · retrieve · update · delete', 'Authorization: Bearer <access>'], mono: true, tone: 'brass',
+    <Figure title="Complete authentication workflow"
+      caption="The life of one user session, from registration to logout, as implemented in the backend and the React frontend.">
+      <Flow title="Complete workflow" boxW={380} branchW={220} stages={[
+        { title: '1. Register', sub: ['POST /api/register/ → 201 (no tokens)'], mono: true, tone: 'muted',
+          branch: { label: 'bad data', title: '400', sub: ['field errors'] } },
+        { title: '2. Log in', sub: ['csrf/ → login/ → access + refresh cookie'], mono: true, tone: 'accent',
+          branch: { label: 'bad creds', title: '401 / 429', sub: ['wrong password / too many'] } },
+        { title: '3. Use products', sub: ['Authorization: Bearer <access>'], mono: true, tone: 'brass',
           branch: { label: 'no token', title: '401', sub: ['credentials not provided'] } },
-        { title: '4. Access token expires (30 min)', sub: ['protected calls return 401 token_not_valid'], mono: true },
-        { title: '5. Refresh', sub: ['POST /api/token/refresh/ → {access}'], mono: true, tone: 'accent',
-          branch: { label: 'refresh dead', title: 'Log in again', sub: ['expired or blacklisted'], tone: 'danger' } },
-        { title: '6. Log out', sub: ['POST /api/logout/ → refresh blacklisted'], mono: true, tone: 'muted' },
+        { title: '4. Access token expires (10 min)', sub: ['interceptor → token/refresh/ → retry'], mono: true, tone: 'accent',
+          branch: { label: 'refresh fails', title: 'Log in again', sub: ['session expired'], tone: 'danger' } },
+        { title: '5. Page reload', sub: ['AuthContext → POST /api/token/refresh/'], mono: true },
+        { title: '6. Log out', sub: ['POST /api/logout/ → blacklist + delete cookie'], mono: true, tone: 'muted' },
       ]} />
     </Figure>
   );

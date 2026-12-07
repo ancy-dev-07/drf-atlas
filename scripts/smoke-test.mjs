@@ -14,9 +14,9 @@ const fail = (msg) => { failures++; console.error('✗', msg); };
 
 try {
   const { pages, pageBySlug } = await server.ssrLoadModule('/src/content/index.js');
-  const { CODE } = await server.ssrLoadModule('/src/lib/source.js');
+  const { CODE, AUTH } = await server.ssrLoadModule('/src/lib/source.js');
 
-  for (const [k, v] of Object.entries(CODE)) {
+  for (const [k, v] of Object.entries({ ...CODE, ...AUTH })) {
     if (!v || v.includes('not found in source')) fail(`source excerpt "${k}" is missing`);
   }
 

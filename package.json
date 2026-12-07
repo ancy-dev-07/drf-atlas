@@ -9,7 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "sync-source": "node scripts/sync-source.mjs",
-    "smoke": "node scripts/smoke-test.mjs"
+    "smoke": "node scripts/smoke-test.mjs",
+    "code:snapshot": "node scripts/code-guard.mjs snapshot",
+    "code:check": "node scripts/code-guard.mjs check"
   },
   "dependencies": {
     "react": "18.3.1",

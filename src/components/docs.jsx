@@ -119,6 +119,8 @@ const CALLOUT = {
   danger: ['Important', WarnIcon],
   impl: ['In this project', CodeIcon],
   future: ['Suggested improvement', CompassIcon],
+  analogy: ['Think of it like this', CompassIcon],
+  mistake: ['Common mistake', WarnIcon],
 };
 export function Callout({ type = 'note', title, children }) {
   const [label, Icon] = CALLOUT[type] || CALLOUT.note;
@@ -215,6 +217,20 @@ export function Tabs({ items }) {
 
 /* ---------- Layout helpers ---------- */
 export const Steps = ({ children }) => <ol className="steps">{children}</ol>;
+
+/** A compact one-line flow: <Chain items={['Client', 'URL', 'View']} /> renders Client → URL → View. */
+export function Chain({ items, label }) {
+  return (
+    <ol className="chain" aria-label={label || 'Flow'}>
+      {items.map((it, i) => <li key={i}><span>{it}</span></li>)}
+    </ol>
+  );
+}
+
+/** "Common mistakes" table: [what you see, why it happens, how to fix it] rows. */
+export function Mistakes({ rows }) {
+  return <Table head={['What you see', 'Why it happens', 'How to fix it']} rows={rows} />;
+}
 
 export function DefList({ items }) {
   return (

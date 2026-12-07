@@ -1,38 +1,58 @@
-import { Callout, Code, EndpointBar, H2, H3, L, Table, DefList, Tabs, Status, BodyKind } from '../../components/docs.jsx';
+import {
+  Callout, Code, EndpointBar, H2, H3, L, Mistakes, Table, Tabs, Status, BodyKind, Method,
+} from '../../components/docs.jsx';
 import { CrudMapDiagram, UpdateFlowDiagram } from '../../diagrams/index.jsx';
 import { CODE } from '../../lib/source.js';
 import { SAMPLE_PRODUCT } from '../endpoints.jsx';
 
 const GROUP = 'Product CRUD';
 
+/** A short summary card for one CRUD operation. */
+function AtAGlance({ method, path, sends, gets }) {
+  return (
+    <Table head={['At a glance', '']} rows={[
+      ['Method', Array.isArray(method) ? <>{method.map((m) => <Method key={m} m={m} />)}</> : <Method m={method} />],
+      ['URL', <code>{path}</code>],
+      ['Login required', 'Yes (Bearer access token)'],
+      ['You send', sends],
+      ['You get back', gets],
+    ]} />
+  );
+}
+
 /* ------------------------------------------------------------------ */
 function Create() {
   return (
     <>
-      <H2>The CRUD map</H2>
+      <H2>What is CRUD?</H2>
       <p>
-        CRUD stands for Create, Read, Update, Delete: the four basic operations on stored data. Each maps to an HTTP method
-        and, in this project, to one function-based view:
+        <strong>CRUD</strong> stands for <strong>C</strong>reate, <strong>R</strong>ead, <strong>U</strong>pdate, <strong>D</strong>elete:
+        the four basic things you do with stored data. An online shop adds products, shows them, changes prices and removes
+        old items.
       </p>
+      <p>In this project, each operation has its own URL and view:</p>
       <CrudMapDiagram />
-
-      <H2>Create product</H2>
-      <EndpointBar method="POST" path="/api/products/create/" auth />
       <p>
-        Creating a product means accepting text fields <em>and</em> an image file in one request, so the body must be
-        <BodyKind kind="multipart" />, not JSON.
+        All product endpoints need a valid access token, sent in the header <code>Authorization: Bearer &lt;access_token&gt;</code>.
+        You get one by logging in; see <L to="testing/thunder-client-setup" s="setting-bearer-authentication">Setting Bearer authentication</L>.
       </p>
+
+      <H2>Create a product</H2>
+      <EndpointBar method="POST" path="/api/products/create/" auth />
+      <AtAGlance method="POST" path="/api/products/create/"
+        sends={<><code>name</code>, <code>description</code>, <code>price</code> and an <code>image</code> file, as <BodyKind kind="multipart" /></>}
+        gets={<><Status code={201} /> with the new product</>} />
+      <p>Because the request includes an image, it must be sent as a <strong>form</strong>, not as JSON.</p>
       <Code lang="python" file="backend/products/views.py" code={CODE.createProduct} lines mark={['@parser_classes', 'ProductSerializer(data=request.data)', 'serializer.save()']} />
       <H3>How it works</H3>
-      <DefList items={[
-        ["@api_view(['POST'])", 'Only POST is accepted; anything else returns 405.'],
-        ['@permission_classes([IsAuthenticated])', 'A valid access token is required.'],
-        ['@parser_classes([MultiPartParser, FormParser])', 'request.data can only be built from multipart/form-data or application/x-www-form-urlencoded. A JSON body triggers 415.'],
-        ['ProductSerializer(data=request.data)', 'Create mode. request.data is a QueryDict holding name, description, price and the uploaded file under image.'],
-        ['serializer.is_valid()', 'Runs field validation (including Pillow’s image check) and validate_image().'],
-        ['serializer.save()', 'Calls ModelSerializer.create() → Product.objects.create(...). Saving the ImageField writes the file to MEDIA_ROOT/products/.'],
-        ['HTTP_201_CREATED', 'The new product is returned under "data".'],
-      ]} />
+      <ul>
+        <li><strong><code>@parser_classes([MultiPartParser, FormParser])</code></strong>: only form data is accepted. JSON gets a 415 error.</li>
+        <li><strong><code>ProductSerializer(data=request.data)</code></strong>: gives the form fields and the file to the serializer.</li>
+        <li><strong><code>is_valid()</code></strong>: checks every field and the image.</li>
+        <li><strong><code>save()</code></strong>: saves the image in <code>media/products/</code> and creates the database row.</li>
+        <li><strong>201</strong>: returns the new product, including its new <code>id</code>.</li>
+      </ul>
+      <H3>Example request</H3>
       <Tabs items={[
         { label: 'Form fields', content: (
           <Code lang="text" file="Thunder Client · Body → Form (multipart)">{`
@@ -68,13 +88,24 @@ const res = await fetch('http://127.0.0.1:8000/api/products/create/', {
 `}</Code>
         ) },
       ]} />
+      <H3>Expected result</H3>
       <Code lang="json" file="201 Created">{`
 {
   "message": "Product created successfully",
   "data": ${SAMPLE_PRODUCT.replace(/\n/g, '\n  ')}
 }
 `}</Code>
-      <p>Validation failures return 400 with one key per failing field. Full error list: <L to="api/products-create">POST /api/products/create/</L>.</p>
+      <p>
+        You didn’t send <code>id</code> or <code>created_at</code>; Django filled them in. The <code>image</code> is now a path where the
+        file can be opened. All possible errors are listed in the <L to="api/products-create">API reference</L>.
+      </p>
+
+      <H2>Common mistakes</H2>
+      <Mistakes rows={[
+        ['415 Unsupported media type', 'The body was sent as JSON.', 'Use Body → Form.'],
+        [<code>"image": ["No file was submitted."]</code>, <>No file, or the field isn’t named <code>image</code>.</>, <>Add a <em>file</em> field named <code>image</code>.</>],
+        [<code>"price": ["A valid number is required."]</code>, 'The price had a symbol or comma, like “$25” or “25,99”.', <>Use <code>25.99</code>.</>],
+      ]} />
     </>
   );
 }
@@ -83,14 +114,18 @@ const res = await fetch('http://127.0.0.1:8000/api/products/create/', {
 function Read() {
   return (
     <>
-      <H2>Retrieve all products</H2>
+      <p>“Read” means getting data without changing it. There are two read endpoints: all products, or one product.</p>
+
+      <H2>Get all products</H2>
       <EndpointBar method="GET" path="/api/products/" auth />
+      <AtAGlance method="GET" path="/api/products/"
+        sends="Nothing (just the token)"
+        gets={<><Status code={200} /> with a list of products</>} />
       <Code lang="python" file="backend/products/views.py" code={CODE.getProducts} lines mark={['many=True']} />
-      <DefList items={[
-        ['Product.objects.all()', 'A lazy QuerySet for every product. The SQL query runs when the serializer iterates it.'],
-        ['many=True', 'Tells the serializer to expect an iterable and to return a list, serializing each item with ProductSerializer.'],
-        ['HTTP_200_OK', 'Always 200 for an authenticated request, including when the list is empty.'],
-      ]} />
+      <ul>
+        <li><strong><code>Product.objects.all()</code></strong>: gets every product from the database.</li>
+        <li><strong><code>many=True</code></strong>: tells the serializer it’s getting a list, not one product.</li>
+      </ul>
       <Code lang="json" file="200 OK">{`
 {
   "message": "Products retrieved successfully",
@@ -99,25 +134,25 @@ function Read() {
   ]
 }
 `}</Code>
+      <p>If there are no products yet, you still get <strong>200</strong>, with an empty list. That isn’t an error:</p>
       <Code lang="json" file="200 OK · no products yet">{`
 {
   "message": "Products retrieved successfully",
   "data": []
 }
 `}</Code>
-      <Callout type="future" title="Large catalogues">
-        Every row is returned in one response, with no defined order. For more than a few hundred products, add ordering and
-        pagination. See <L to="best-practices/improvements" s="pagination">Pagination</L>.
-      </Callout>
 
-      <H2>Retrieve a single product</H2>
+      <H2>Get one product</H2>
       <EndpointBar method="GET" path="/api/products/{id}/" auth />
+      <AtAGlance method="GET" path="/api/products/{id}/"
+        sends={<>The product id in the URL, e.g. <code>/api/products/1/</code></>}
+        gets={<><Status code={200} /> with the product, or <Status code={404} /></>} />
       <Code lang="python" file="backend/products/views.py" code={CODE.getProduct} lines mark={['get_object_or_404']} />
-      <DefList items={[
-        ['pk', 'The integer captured by <int:pk> in urls.py.'],
-        ['get_object_or_404(Product, id=pk)', 'Runs Product.objects.get(id=pk). If no row matches, raises Http404, which DRF renders as a JSON 404.'],
-        ['ProductSerializer(product)', 'Read mode for one instance. data is an object, not a list.'],
-      ]} />
+      <ul>
+        <li><strong><code>pk</code></strong>: the id from the URL.</li>
+        <li><strong><code>get_object_or_404</code></strong>: finds the product, or returns a 404 error if it doesn’t exist. (Plain <code>.get()</code> would crash with a 500 error instead.)</li>
+        <li><strong><code>ProductSerializer(product)</code></strong>: no <code>many=True</code>, so <code>data</code> is a single object.</li>
+      </ul>
       <Code lang="json" file="200 OK">{`
 {
   "message": "Product retrieved successfully",
@@ -129,10 +164,13 @@ function Read() {
   "detail": "No Product matches the given query."
 }
 `}</Code>
-      <Callout type="note">
-        The 404 body comes from DRF’s exception handler, which in DRF 3.15+ keeps Django’s message (“No Product matches the
-        given query.”). Older DRF versions returned <code>{'{"detail": "Not found."}'}</code>.
-      </Callout>
+
+      <H2>Common mistakes</H2>
+      <Mistakes rows={[
+        ['An HTML 404 page', <>The id isn’t a number, e.g. <code>/api/products/abc/</code>.</>, 'Use a number.'],
+        ['JSON 404 “No Product matches…”', 'No product has that id.', 'List all products first to find a valid id.'],
+        [<>The image link <code>/media/…</code> doesn’t open</>, 'It’s missing the server address.', <>Open <code>http://127.0.0.1:8000/media/products/…</code>.</>],
+      ]} />
     </>
   );
 }
@@ -141,33 +179,35 @@ function Read() {
 function Update() {
   return (
     <>
-      <H2>One view for PUT and PATCH</H2>
+      <p>There are two ways to update a product, and one view handles both:</p>
+      <ul>
+        <li><strong>PUT</strong> replaces the whole product. You send every field.</li>
+        <li><strong>PATCH</strong> changes only the fields you send.</li>
+      </ul>
+
+      <H2>The update view</H2>
       <EndpointBar method={['PUT', 'PATCH']} path="/api/products/{id}/update/" auth />
-      <p>
-        Both update methods are handled by a single function. The serializer does the heavy lifting; the view only decides
-        whether the update is partial.
-      </p>
+      <AtAGlance method={['PUT', 'PATCH']} path="/api/products/{id}/update/"
+        sends={<>The id in the URL, plus a form: all fields (PUT) or only the changed ones (PATCH)</>}
+        gets={<><Status code={200} /> with the updated product</>} />
       <Code lang="python" file="backend/products/views.py" code={CODE.updateProduct} lines mark={["partial = request.method == 'PATCH'", 'partial=partial']} />
-      <DefList items={[
-        ["@api_view(['PUT', 'PATCH'])", 'Both methods reach the same function.'],
-        ['@parser_classes([MultiPartParser, FormParser])', 'Both methods must send form data, so a new image can be included. JSON is rejected with 415.'],
-        ['get_object_or_404(Product, id=pk)', 'Loads the existing product, or returns 404 before any validation.'],
-        ["partial = request.method == 'PATCH'", 'True for PATCH, False for PUT.'],
-        ['ProductSerializer(product, data=…, partial=partial)', 'Update mode: instance and data. save() will call update() instead of create().'],
-      ]} />
+      <ul>
+        <li><strong><code>get_object_or_404</code></strong>: loads the product, or returns 404.</li>
+        <li><strong><code>partial = request.method == 'PATCH'</code></strong>: <code>True</code> for PATCH, <code>False</code> for PUT.</li>
+        <li><strong><code>ProductSerializer(product, data=…, partial=partial)</code></strong>: passing the existing product makes <code>save()</code> update it instead of creating a new one.</li>
+        <li>Like create, it only accepts form data, so a new image can be included.</li>
+      </ul>
       <UpdateFlowDiagram />
 
       <H2>Update using PUT</H2>
-      <p>
-        <strong>PUT replaces the resource.</strong> The client sends a complete new representation, so every writable field is
-        required: <code>name</code>, <code>description</code>, <code>price</code> and <code>image</code>.
-      </p>
+      <p>Send every field, including an image:</p>
       <Code lang="text" file="PUT /api/products/1/update/ · Body → Form">{`
 name         Wireless Mouse Pro
 description  Silent clicks, USB-C charging
 price        29.99
 image        [file] mouse-pro.png
 `}</Code>
+      <p>If you leave out the image, PUT fails:</p>
       <Code lang="json" file="400 Bad Request · PUT without an image">{`
 {
   "image": [
@@ -175,16 +215,9 @@ image        [file] mouse-pro.png
   ]
 }
 `}</Code>
-      <Callout type="warning" title="PUT always needs a file">
-        The model’s <code>image</code> field is required, so a PUT must upload an image even if it hasn’t changed. To change only
-        text fields, use PATCH.
-      </Callout>
 
       <H2>Update using PATCH</H2>
-      <p>
-        <strong>PATCH modifies part of the resource.</strong> With <code>partial=True</code>, missing fields are skipped instead of
-        reported as required. Fields that <em>are</em> sent are fully validated.
-      </p>
+      <p>Send only what changes. Here, just the price:</p>
       <Code lang="text" file="PATCH /api/products/1/update/ · Body → Form">{`
 price        19.99
 `}</Code>
@@ -201,22 +234,26 @@ price        19.99
   }
 }
 `}</Code>
+      <p>Only the price changed. Everything else kept its old value.</p>
 
-      <H2>PUT vs PATCH</H2>
+      <H2>PUT or PATCH?</H2>
       <Table head={['', 'PUT', 'PATCH']} rows={[
-        ['Semantics', 'Replace the whole product', 'Change some fields'],
-        ['partial', <code>False</code>, <code>True</code>],
-        ['Fields required', 'name, description, price, image', 'None; send only what changes'],
-        ['Missing field', '400 “This field is required.”', 'Left unchanged'],
-        ['Image', 'Must upload a file', 'Upload only to replace it'],
-        ['Body format', <BodyKind kind="multipart" />, <BodyKind kind="multipart" />],
-        ['Success', <Status code={200} />, <Status code={200} />],
+        ['What it does', 'Replaces everything', 'Changes some fields'],
+        ['Fields to send', 'All four, including image', 'Only the ones that change'],
+        ['Missing field', '400 error', 'Stays the same'],
       ]} />
-      <p>In both cases <code>id</code> and <code>created_at</code> are read-only and cannot change, even if you send them.</p>
-      <Callout type="note" title="Replaced images stay on disk">
-        Uploading a new image updates the database path but does not delete the previous file from <code>media/products/</code>.
-        See <L to="image-upload/validation-and-replacement" s="replacing-existing-images">Replacing existing images</L>.
+      <p>Most of the time, PATCH is what you want. Either way, <code>id</code> and <code>created_at</code> never change.</p>
+      <Callout type="note">
+        When you upload a new image, the old file is not deleted from <code>media/products/</code>. See
+        <L to="image-upload/validation-and-replacement" s="replacing-existing-images"> Replacing images</L>.
       </Callout>
+
+      <H2>Common mistakes</H2>
+      <Mistakes rows={[
+        ['400 “No file was submitted.” on PUT', 'PUT needs every field, including the image.', 'Add the image, or use PATCH.'],
+        ['415 on PATCH', 'The body was JSON.', 'Use Body → Form, even for text changes.'],
+        ['400 “This field may not be blank.”', 'An empty form row was left switched on.', 'Remove rows for fields you’re not changing.'],
+      ]} />
     </>
   );
 }
@@ -225,29 +262,38 @@ price        19.99
 function Delete() {
   return (
     <>
-      <H2>Delete product</H2>
+      <H2>Delete a product</H2>
       <EndpointBar method="DELETE" path="/api/products/{id}/delete/" auth />
+      <AtAGlance method="DELETE" path="/api/products/{id}/delete/"
+        sends="The id in the URL; no body"
+        gets={<><Status code={200} /> with a confirmation message</>} />
       <Code lang="python" file="backend/products/views.py" code={CODE.deleteProduct} lines mark={['product.delete()']} />
-      <DefList items={[
-        ['get_object_or_404', 'Ensures the product exists; 404 otherwise.'],
-        ['product.delete()', 'Issues a DELETE SQL statement for that row.'],
-        ['HTTP_200_OK + message', 'A deliberate choice: many APIs return 204 No Content with an empty body, but a message is friendlier for testing and UIs.'],
-      ]} />
-      <p>No request body or serializer is needed: the URL identifies the product.</p>
+      <ul>
+        <li><strong><code>get_object_or_404</code></strong>: makes sure the product exists.</li>
+        <li><strong><code>product.delete()</code></strong>: removes it from the database.</li>
+        <li>No serializer is needed: nothing is sent, and no product is returned.</li>
+      </ul>
+      <H3>Expected result</H3>
       <Code lang="json" file="200 OK">{`
 {
   "message": "Product deleted successfully"
 }
 `}</Code>
+      <p>Deleting the same id again gives a 404, because the product is already gone:</p>
       <Code lang="json" file="404 Not Found · deleting the same id again">{`
 {
   "detail": "No Product matches the given query."
 }
 `}</Code>
-      <Callout type="warning" title="Deletion is permanent">
-        There is no soft-delete or undo. The image file stays in <code>media/products/</code>; Django does not delete files when a
-        model instance is deleted.
+      <Callout type="warning">
+        Deleting is permanent: there is no undo. The image file stays in <code>media/products/</code>.
       </Callout>
+
+      <H2>Common mistakes</H2>
+      <Mistakes rows={[
+        ['405 Method Not Allowed', 'GET or POST was used.', 'Choose DELETE.'],
+        ['404 on the second try', 'The product was already deleted.', 'This is expected.'],
+      ]} />
     </>
   );
 }
@@ -256,25 +302,22 @@ function Delete() {
 function ResponsesAndErrors() {
   return (
     <>
-      <H2>Response formats</H2>
-      <p>The views use a consistent <strong>success envelope</strong>: a human-readable <code>message</code> plus the payload under <code>data</code>.</p>
-      <Table head={['Endpoint', 'Status', 'Body shape']} rows={[
-        ['Create', <Status code={201} />, <code>{'{"message", "data": {product}}'}</code>],
-        ['List', <Status code={200} />, <code>{'{"message", "data": [products]}'}</code>],
-        ['Retrieve', <Status code={200} />, <code>{'{"message", "data": {product}}'}</code>],
-        ['Update (PUT/PATCH)', <Status code={200} />, <code>{'{"message", "data": {product}}'}</code>],
-        ['Delete', <Status code={200} />, <code>{'{"message"}'}</code>],
-        ['Register', <Status code={201} />, <code>{'{"message", "user": {user}}'}</code>],
-        ['Logout', <Status code={205} />, <code>{'{"message"}'}</code>],
-        ['Login (Simple JWT)', <Status code={200} />, <code>{'{"refresh", "access"}'}</code>],
-        ['Refresh (Simple JWT)', <Status code={200} />, <code>{'{"access"}'}</code>],
-      ]} />
-      <p>Note that register uses <code>"user"</code> rather than <code>"data"</code>, and the two Simple JWT views return their own shape without a message.</p>
+      <p>This page shows the shape of every product endpoint response, so you know where to find the result, or the error.</p>
 
-      <H2>Error handling</H2>
-      <p>Errors come from three sources, and each produces a different shape. Clients should handle all three:</p>
-      <H3>1. Serializer validation errors (400)</H3>
-      <p>Returned explicitly by the views as <code>serializer.errors</code>: an object mapping field names to lists of messages.</p>
+      <H2>Success responses</H2>
+      <p>Every product view wraps its result the same way: a <code>message</code> and the result under <code>data</code>.</p>
+      <Table head={['Endpoint', 'Status', 'Body']} rows={[
+        ['Create', <Status code={201} />, <code>{'{"message", "data": {product}}'}</code>],
+        ['Retrieve, update', <Status code={200} />, <code>{'{"message", "data": {product}}'}</code>],
+        ['List', <Status code={200} />, <code>{'{"message", "data": [products]}'}</code>],
+        ['Delete', <Status code={200} />, <code>{'{"message"}'}</code>],
+      ]} />
+
+      <H2>Error responses</H2>
+      <p>Errors come in two shapes. Here’s how to read each one.</p>
+
+      <H3>1. Validation errors (400)</H3>
+      <p>Each key is a field name, with a list of what went wrong:</p>
       <Code lang="json">{`
 {
   "price": [
@@ -285,48 +328,37 @@ function ResponsesAndErrors() {
   ]
 }
 `}</Code>
-      <H3>2. DRF exceptions (401, 404, 405, 415)</H3>
-      <p>Raised by DRF or by <code>get_object_or_404</code>, converted by DRF’s exception handler into <code>{'{"detail": "…"}'}</code>. Simple JWT adds a <code>code</code>, and sometimes <code>messages</code>.</p>
+
+      <H3>2. DRF errors (401, 404, 405, 415)</H3>
+      <p>One <code>detail</code> message explains the problem:</p>
       <Code lang="json">{`
 {
   "detail": "Unsupported media type \\"application/json\\" in request."
 }
 `}</Code>
-      <H3>3. Hand-written errors in logout (400)</H3>
-      <p>The logout view builds its own error bodies with an <code>"error"</code> key:</p>
-      <Code lang="json">{`
-{
-  "error": "Invalid or already blacklisted refresh token"
-}
-`}</Code>
-      <H3>Unhandled exceptions (500)</H3>
-      <p>
-        Anything not caught (for example the <code>KeyError</code> when registering without an email) becomes a 500. With
-        <code> DEBUG = True</code> the response is Django’s HTML debug page, not JSON. Read the traceback in the terminal running
-        <code> runserver</code>.
-      </p>
-      <Table head={['Shape', 'Key to read', 'Produced by']} rows={[
-        ['Field errors', 'each field name', <code>serializer.errors</code>],
-        ['Detail', <code>detail</code>, 'DRF / Simple JWT exceptions'],
-        ['Error', <code>error</code>, <><code>logout</code> view</>],
-      ]} />
-      <Callout type="future" title="Uniform errors">
-        A custom <code>EXCEPTION_HANDLER</code> in <code>REST_FRAMEWORK</code> could wrap every error in one shape, e.g.
-        <code> {'{"message": …, "errors": …}'}</code>, matching the success envelope. This is not implemented.
-      </Callout>
+
+      <H3>Server crashes (500)</H3>
+      <p>A 500 means the code crashed. The response is an HTML page, not JSON. Check the <code>runserver</code> terminal for the error.</p>
+
+      <H2>How to read any response</H2>
+      <ol>
+        <li><strong>Look at the status code.</strong> 2xx = success, 4xx = fix your request, 5xx = server bug.</li>
+        <li><strong>On success,</strong> read <code>data</code>.</li>
+        <li><strong>On an error,</strong> read the field names or <code>detail</code>.</li>
+      </ol>
     </>
   );
 }
 
 export default [
   { slug: 'crud/create', group: GROUP, title: 'Create Product', Body: Create,
-    lede: 'The CRUD map, and the view that creates a product with an image from a multipart request.' },
+    lede: 'What CRUD is, and how to create a product with an image.' },
   { slug: 'crud/read', group: GROUP, title: 'Retrieve Products', nav: 'Retrieve all & single', Body: Read,
-    lede: 'Listing every product and fetching one by id, with many=True and get_object_or_404.' },
+    lede: 'Get all products, or one product by its id.' },
   { slug: 'crud/update', group: GROUP, title: 'Update Using PUT and PATCH', nav: 'Update (PUT & PATCH)', Body: Update,
-    lede: 'How one function-based view supports full replacement and partial updates through the serializer’s partial flag.' },
+    lede: 'Change a product completely with PUT, or partly with PATCH.' },
   { slug: 'crud/delete', group: GROUP, title: 'Delete Product', Body: Delete,
-    lede: 'Removing a product by id and what remains afterwards.' },
+    lede: 'Remove a product by its id.' },
   { slug: 'crud/responses-and-errors', group: GROUP, title: 'Response Formats and Error Handling', nav: 'Responses & errors', Body: ResponsesAndErrors,
-    lede: 'The success envelope used by every view, and the three error shapes a client must understand.' },
+    lede: 'The shape of every success and error response.' },
 ];

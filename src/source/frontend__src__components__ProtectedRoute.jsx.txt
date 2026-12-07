@@ -1,0 +1,25 @@
+import { useContext } from 'react';
+import { Navigate } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
+
+/*
+ * Wrap any page that requires login:
+ *   <ProtectedRoute><Dashboard /></ProtectedRoute>
+ */
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, isLoading } = useContext(AuthContext);
+
+  // While the app is still checking the refresh cookie, show nothing
+  // protected. Redirecting now would log users out on every page reload.
+  if (isLoading) {
+    return <p className="page-status">Checking your session…</p>;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
+export default ProtectedRoute;

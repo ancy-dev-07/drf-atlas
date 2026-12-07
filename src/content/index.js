@@ -5,7 +5,8 @@
 import gettingStarted from './pages/gettingStarted.jsx';
 import coreConcepts from './pages/coreConcepts.jsx';
 import backend from './pages/backend.jsx';
-import jwt from './pages/jwt.jsx';
+import authentication from './pages/authentication.jsx';
+import frontend from './pages/frontend.jsx';
 import crud from './pages/crud.jsx';
 import images from './pages/images.jsx';
 import apiReference from './pages/apiReference.jsx';
@@ -19,7 +20,8 @@ const sections = [
   ['getting-started', 'Getting Started', gettingStarted],
   ['core-concepts', 'Core Concepts', coreConcepts],
   ['backend', 'Building the Backend', backend],
-  ['jwt', 'JWT Authentication', jwt],
+  ['authentication', 'Authentication', authentication],
+  ['frontend', 'Building the Frontend', frontend],
   ['crud', 'Product CRUD', crud],
   ['image-upload', 'Image Upload', images],
   ['api', 'API Reference', apiReference],

@@ -1,10 +1,19 @@
 import {
-  BodyKind, Callout, Code, EndpointBar, H2, H3, L, Method, Status, Table, Tabs,
+  BodyKind, Callout, Code, EndpointBar, H2, H3, L, Method, Status, Steps, Table, Tabs,
 } from '../../components/docs.jsx';
 import { hrefFor } from '../../lib/router.js';
 import { endpoints } from '../endpoints.jsx';
 
 const GROUP = 'API Reference';
+
+const GUIDE = {
+  'api/products-create': ['crud/create', 'Create product'],
+  'api/products-list': ['crud/read', 'Retrieve products'],
+  'api/products-retrieve': ['crud/read', 'Retrieve products'],
+  'api/products-update-put': ['crud/update', 'Update using PUT and PATCH'],
+  'api/products-update-patch': ['crud/update', 'Update using PUT and PATCH'],
+  'api/products-delete': ['crud/delete', 'Delete product'],
+};
 const BASE = 'http://127.0.0.1:8000';
 
 const STATUS_TEXT = { 200: 'OK', 201: 'Created', 205: 'Reset Content', 400: 'Bad Request', 401: 'Unauthorized', 404: 'Not Found', 405: 'Method Not Allowed', 415: 'Unsupported Media Type' };
@@ -71,7 +80,18 @@ function EndpointPage({ e }) {
         ['Success status', <Status code={e.success.status} text={e.success.text} />],
       ]} />
 
+      {e.use && <Callout type="tip" title="When to use it">{e.use}</Callout>}
+
       {e.warning && <Callout type="warning">{e.warning}</Callout>}
+
+      {e.flow && (
+        <>
+          <H2>What happens on the server</H2>
+          <Steps>
+            {e.flow.map((f, i) => <li key={i}>{f}</li>)}
+          </Steps>
+        </>
+      )}
 
       {e.params && (
         <>
@@ -119,8 +139,12 @@ function EndpointPage({ e }) {
         <Code key={i} lang="json" file={`${er.status} ${STATUS_TEXT[er.status] || ''} · ${er.when}`} code={er.body} />
       ))}
 
-      <H2>Explanation</H2>
-      {e.explain}
+      {GUIDE[e.slug] && (
+        <>
+          <H2>Learn more</H2>
+          <p>The code behind this endpoint is explained step by step in <L to={GUIDE[e.slug][0]}>{GUIDE[e.slug][1]}</L>.</p>
+        </>
+      )}
     </>
   );
 }
@@ -128,9 +152,12 @@ function EndpointPage({ e }) {
 function Overview() {
   return (
     <>
+      <p>Quick lookup: exactly what to send to each product endpoint, and what you get back.</p>
+
       <H2>Base URL</H2>
       <p>During development every endpoint lives under:</p>
       <Code lang="text">{BASE + '/api/'}</Code>
+      <p>Add an endpoint path to it, for example <code>{BASE}/api/products/</code>.</p>
 
       <H2>Endpoints</H2>
       <Table className="endpoint-table" head={['Method', 'Endpoint', 'Purpose', 'Auth', 'Body']} rows={endpoints.map((e) => [
@@ -144,22 +171,19 @@ function Overview() {
       <H2>Conventions</H2>
       <H3>Authentication</H3>
       <p>
-        Endpoints marked <strong>Bearer</strong> need <code>Authorization: Bearer &lt;access_token&gt;</code>. Obtain tokens from
-        <L to="api/login"> POST /api/login/</L> (not <code>/api/token/</code>).
+        Every product endpoint needs <code>Authorization: Bearer &lt;access_token&gt;</code>. You get an access token by logging in;
+        see <L to="testing/thunder-client-setup" s="setting-bearer-authentication">Setting Bearer authentication</L>. The authentication
+        endpoints are listed in <L to="authentication/urls">Authentication URLs</L>.
       </p>
       <H3>Request bodies</H3>
       <ul>
-        <li><BodyKind kind="json" /> for register, login, refresh and logout.</li>
         <li><BodyKind kind="multipart" /> for create and update (PUT and PATCH), because they carry an image file.</li>
+        <li>No body for list, retrieve and delete.</li>
       </ul>
       <H3>Responses</H3>
-      <p>
-        All responses are JSON. Project views wrap results as <code>{'{"message": "...", "data": ...}'}</code>; Simple JWT views
-        return raw token objects. Errors use field-error objects, <code>{'{"detail": ...}'}</code>, or <code>{'{"error": ...}'}</code>;
-        see <L to="crud/responses-and-errors">Response formats and error handling</L>.
-      </p>
+      <p>All responses are JSON. See <L to="crud/responses-and-errors">Response formats</L> for their shapes.</p>
       <H3>Trailing slashes</H3>
-      <p>Every URL ends with <code>/</code>. Omitting it on a POST, PUT, PATCH or DELETE causes an error instead of a redirect.</p>
+      <p>Every URL ends with <code>/</code>.</p>
       <H3>Product object</H3>
       <Table head={['Field', 'Type', 'Writable', 'Description']} rows={[
         [<code>id</code>, 'integer', 'No', 'Primary key'],

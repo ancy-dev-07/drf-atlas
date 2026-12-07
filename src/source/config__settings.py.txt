@@ -33,12 +33,14 @@ ALLOWED_HOSTS = []
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
+    
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
     # Third-party apps
     'rest_framework',
+     'corsheaders',
 
     # Local apps
     'products',
@@ -49,6 +51,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+       'corsheaders.middleware.CorsMiddleware',
+
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -136,22 +140,93 @@ MAILERS = {
 
 from datetime import timedelta
 
+
+# ----------------------------------------------------------------------
+# Django REST Framework
+# ----------------------------------------------------------------------
+
 REST_FRAMEWORK = {
+    # Protected endpoints read the access token from
+    # the "Authorization: Bearer <token>" header.
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
-}
-
-REST_FRAMEWORK.update({
+    # Every endpoint requires login unless the view says otherwise.
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
-})
+    # Rate limits for views that use ScopedRateThrottle.
+    # 'login': at most 5 login attempts per minute from one IP address.
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '5/minute',
+    },
+}
+
+
+# ----------------------------------------------------------------------
+# Simple JWT
+# ----------------------------------------------------------------------
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    # Short-lived: sent with every request, kept only in React memory.
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10),
+
+    # Long-lived: kept in an HttpOnly cookie, used only to get new access tokens.
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+
+    # Every refresh returns a NEW refresh token...
+    'ROTATE_REFRESH_TOKENS': True,
+
+    # ...and blacklists the old one, so each refresh token works only once.
+    'BLACKLIST_AFTER_ROTATION': True,
 }
+
+
+# ----------------------------------------------------------------------
+# Media files (uploaded product images)
+# ----------------------------------------------------------------------
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+
+# ----------------------------------------------------------------------
+# CORS: which other origins may call this API from a browser
+# ----------------------------------------------------------------------
+# Always use "localhost" (never 127.0.0.1) for both the frontend and the
+# API during development, so the browser treats them as the same site.
+
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:5173',
+]
+
+# Allow the browser to send and receive cookies on cross-origin requests
+# (Axios must also use withCredentials: true).
+CORS_ALLOW_CREDENTIALS = True
+
+
+# ----------------------------------------------------------------------
+# CSRF
+# ----------------------------------------------------------------------
+
+# Origins allowed to send POST requests that pass the CSRF check.
+CSRF_TRUSTED_ORIGINS = [
+    'http://localhost:5173',
+]
+
+CSRF_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SECURE = False      # True in production (HTTPS only)
+
+
+# ----------------------------------------------------------------------
+# Refresh-token cookie
+# ----------------------------------------------------------------------
+
+REFRESH_COOKIE_NAME = 'refresh_token'
+REFRESH_COOKIE_HTTPONLY = True   # JavaScript cannot read it
+REFRESH_COOKIE_SECURE = False    # True in production (HTTPS only)
+REFRESH_COOKIE_SAMESITE = 'Lax'  # not sent on cross-site requests
+REFRESH_COOKIE_PATH = '/api/'    # sent only to /api/... URLs
+
+# The cookie lives exactly as long as the refresh token inside it.
+REFRESH_COOKIE_MAX_AGE = int(SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
