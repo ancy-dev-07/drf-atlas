@@ -27,6 +27,13 @@ import protectedRouteJsx from '../source/frontend__src__components__ProtectedRou
 import navbarJsx from '../source/frontend__src__components__Navbar.jsx.txt?raw';
 import loginJsx from '../source/frontend__src__pages__Login.jsx.txt?raw';
 import registerJsx from '../source/frontend__src__pages__Register.jsx.txt?raw';
+import eslintConfigJs from '../source/frontend__eslint.config.js.txt?raw';
+import indexCss from '../source/frontend__src__index.css.txt?raw';
+import productServiceJs from '../source/frontend__src__services__productService.js.txt?raw';
+import productsJsx from '../source/frontend__src__pages__Products.jsx.txt?raw';
+import dashboardJsx from '../source/frontend__src__pages__Dashboard.jsx.txt?raw';
+import addProductJsx from '../source/frontend__src__pages__AddProduct.jsx.txt?raw';
+import editProductJsx from '../source/frontend__src__pages__EditProduct.jsx.txt?raw';
 
 const norm = (s) => s.replace(/\r\n/g, '\n');
 
@@ -54,6 +61,13 @@ export const SRC = {
   navbar: norm(navbarJsx),
   login: norm(loginJsx),
   register: norm(registerJsx),
+  eslintConfig: norm(eslintConfigJs),
+  indexCss: norm(indexCss),
+  productService: norm(productServiceJs),
+  products: norm(productsJsx),
+  dashboard: norm(dashboardJsx),
+  addProduct: norm(addProductJsx),
+  editProduct: norm(editProductJsx),
 };
 
 function trimBlank(lines) {
@@ -116,6 +130,21 @@ export function between(src, startRe, endRe) {
 /** Whole file with surrounding blank lines removed. */
 export function whole(src) {
   return trimBlank(src.split('\n')).join('\n');
+}
+
+/**
+ * Lines from the first match of `startRe` up to (not including) the line
+ * `back` lines above the first later match of `endRe`. Useful when the
+ * line that identifies the end is not the first line of the next block,
+ * e.g. a JSX <Route whose path="…" is on the following line.
+ */
+export function upTo(src, startRe, endRe, back = 0) {
+  const lines = src.split('\n');
+  const start = lines.findIndex((l) => startRe.test(l));
+  if (start === -1) return '# block not found in source';
+  const rel = lines.slice(start + 1).findIndex((l) => endRe.test(l));
+  if (rel === -1) return '# block not found in source';
+  return trimBlank(lines.slice(start, start + 1 + rel - back)).join('\n');
 }
 
 // Frequently used excerpts
@@ -196,4 +225,21 @@ export const AUTH = {
   loginAlerts: between(SRC.login, /\{\/\* e\.g\. "Account created"/, /<label htmlFor="username">/),
   registerLogic: between(SRC.register, /^import /, /^  function renderField/),
   registerField: between(SRC.register, /^  function renderField/, /^  return \(/),
+  // one line: how a page reads the context
+  loginUseContext: between(SRC.login, /^ {2}const \{ login, /, /^ {2}const navigate/),
+  // the protected routes in App.jsx (dashboard and products)
+  appProtectedRoutes: upTo(SRC.app, /\{\/\* Protected pages/, /path="\/products\/add"/, 1),
+};
+
+// Frontend files outside authentication: config, global CSS and the product pages
+export const FRONT = {
+  eslintConfig: whole(SRC.eslintConfig),
+  indexCss: whole(SRC.indexCss),
+  productService: whole(SRC.productService),
+  productsState: between(SRC.products, /^import \{ useEffect/, /^ {4}\/\/ Delete product/),
+  productsDelete: between(SRC.products, /^ {4}\/\/ Delete product/, /^ {4}if \(loading\)/),
+  productsRender: between(SRC.products, /^ {4}if \(loading\)/),
+  dashboard: whole(SRC.dashboard),
+  addProduct: whole(SRC.addProduct),
+  editProduct: whole(SRC.editProduct),
 };

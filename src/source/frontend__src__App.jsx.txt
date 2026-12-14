@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import Products from './pages/Products';
 import './App.css';
 
 function App() {
@@ -33,7 +34,7 @@ function App() {
 
         <Route
           path="/products"
-          element={<ProtectedRoute><h1>Products Page</h1></ProtectedRoute>}
+          element={<ProtectedRoute><Products /></ProtectedRoute>}
         />
 
         <Route

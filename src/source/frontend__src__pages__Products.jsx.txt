@@ -1,0 +1,156 @@
+
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+
+import { getProducts, deleteProduct } from '../services/productService';
+
+function Products() {
+
+    const [products, setProducts] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
+    // Fetch all products
+    const fetchProducts = async () => {
+
+        try {
+            setLoading(true);
+            setError('');
+
+            const response = await getProducts();
+
+            setProducts(response.data);
+
+        } catch (error) {
+
+            setError(
+                error.response?.data?.detail ||
+                'Failed to fetch products'
+            );
+
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Load products when component mounts
+    useEffect(() => {
+        fetchProducts();
+    }, []);
+
+    // Delete product
+    const handleDelete = async (id) => {
+
+        const confirmDelete = window.confirm(
+            'Are you sure you want to delete this product?'
+        );
+
+        if (!confirmDelete) return;
+
+        try {
+
+            await deleteProduct(id);
+
+            // Remove deleted product from the UI
+            setProducts((previousProducts) =>
+                previousProducts.filter(
+                    (product) => product.id !== id
+                )
+            );
+
+        } catch (error) {
+
+            alert(
+                error.response?.data?.detail ||
+                'Failed to delete product'
+            );
+
+        }
+    };
+
+    if (loading) {
+        return <h2>Loading products...</h2>;
+    }
+
+    if (error) {
+        return (
+            <div>
+                <p>{error}</p>
+                <button onClick={fetchProducts}>
+                    Try Again
+                </button>
+            </div>
+        );
+    }
+
+    return (
+
+        <div className="products-container">
+
+            <div className="products-header">
+
+                <h2>Products</h2>
+
+                <Link to="/products/add">
+                    Add Product
+                </Link>
+
+            </div>
+
+            {products.length === 0 ? (
+
+                <p>No products available.</p>
+
+            ) : (
+
+                <div className="products-grid">
+
+                    {products.map((product) => (
+
+                        <div
+                            className="product-card"
+                            key={product.id}
+                        >
+
+                            <img
+                                src={`${import.meta.env.VITE_API_BASE_URL.replace(/\/api\/?$/, '')}${product.image}`}
+                                alt={product.name}
+                            />
+
+                            <h3>{product.name}</h3>
+
+                            <p>{product.description}</p>
+
+                            <p>₹{product.price}</p>
+
+                            <div className="product-actions">
+
+                                <Link
+                                    to={`/products/edit/${product.id}`}
+                                >
+                                    Edit
+                                </Link>
+
+                                <button
+                                    onClick={() =>
+                                        handleDelete(product.id)
+                                    }
+                                >
+                                    Delete
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    ))}
+
+                </div>
+
+            )}
+
+        </div>
+    );
+}
+
+export default Products;

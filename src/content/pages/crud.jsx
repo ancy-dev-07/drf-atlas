@@ -351,14 +351,14 @@ function ResponsesAndErrors() {
 }
 
 export default [
-  { slug: 'crud/create', group: GROUP, title: 'Create Product', Body: Create,
+  { slug: 'crud/create', group: GROUP, title: 'Create Product', nav: '5a. Create (POST)', Body: Create,
     lede: 'What CRUD is, and how to create a product with an image.' },
-  { slug: 'crud/read', group: GROUP, title: 'Retrieve Products', nav: 'Retrieve all & single', Body: Read,
+  { slug: 'crud/read', group: GROUP, title: 'Retrieve Products', nav: '5b. Retrieve (GET)', Body: Read,
     lede: 'Get all products, or one product by its id.' },
-  { slug: 'crud/update', group: GROUP, title: 'Update Using PUT and PATCH', nav: 'Update (PUT & PATCH)', Body: Update,
+  { slug: 'crud/update', group: GROUP, title: 'Update Using PUT and PATCH', nav: '5c. Update (PUT & PATCH)', Body: Update,
     lede: 'Change a product completely with PUT, or partly with PATCH.' },
-  { slug: 'crud/delete', group: GROUP, title: 'Delete Product', Body: Delete,
+  { slug: 'crud/delete', group: GROUP, title: 'Delete Product', nav: '5d. Delete (DELETE)', Body: Delete,
     lede: 'Remove a product by its id.' },
-  { slug: 'crud/responses-and-errors', group: GROUP, title: 'Response Formats and Error Handling', nav: 'Responses & errors', Body: ResponsesAndErrors,
+  { slug: 'crud/responses-and-errors', group: GROUP, title: 'Response Formats and Error Handling', nav: '5e. Responses & errors', Body: ResponsesAndErrors,
     lede: 'The shape of every success and error response.' },
 ];

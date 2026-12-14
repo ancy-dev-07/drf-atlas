@@ -22,21 +22,29 @@ const files = [
 ];
 
 // Frontend files used by the Frontend and Authentication pages (saved with a "frontend__" prefix).
+// .env holds only the public API address (VITE_ variables end up in the browser bundle anyway).
 const frontendFiles = [
   'package.json',
   'index.html',
   '.env',
   'vite.config.js',
+  'eslint.config.js',
   'src/main.jsx',
   'src/App.jsx',
   'src/App.css',
+  'src/index.css',
   'src/services/api.js',
   'src/services/authService.js',
+  'src/services/productService.js',
   'src/context/AuthContext.jsx',
   'src/components/ProtectedRoute.jsx',
   'src/components/Navbar.jsx',
   'src/pages/Login.jsx',
   'src/pages/Register.jsx',
+  'src/pages/Products.jsx',
+  'src/pages/Dashboard.jsx',
+  'src/pages/AddProduct.jsx',
+  'src/pages/EditProduct.jsx',
 ];
 
 function copy(base, f, prefix) {

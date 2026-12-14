@@ -299,12 +299,12 @@ if serializer.is_valid():
 }
 
 export default [
-  { slug: 'image-upload/fundamentals', group: GROUP, title: 'ImageField, Pillow and Multipart Parsing', nav: 'ImageField, Pillow & parsers', Body: Fundamentals,
+  { slug: 'image-upload/fundamentals', group: GROUP, title: 'ImageField, Pillow and Multipart Parsing', nav: '7a. ImageField, Pillow & parsers', Body: Fundamentals,
     lede: 'Why uploads need a form instead of JSON, and how Django receives and saves the file.' },
-  { slug: 'image-upload/media-configuration', group: GROUP, title: 'Media Configuration', nav: 'MEDIA_URL, MEDIA_ROOT & serving', Body: MediaConfig,
+  { slug: 'image-upload/media-configuration', group: GROUP, title: 'Media Configuration', nav: '7b. MEDIA_URL, MEDIA_ROOT & serving', Body: MediaConfig,
     lede: 'Where uploaded files are saved, and how they can be opened.' },
-  { slug: 'image-upload/thunder-client-upload', group: GROUP, title: 'Uploading Images Through Thunder Client', nav: 'Uploading with Thunder Client', Body: ThunderUpload,
+  { slug: 'image-upload/thunder-client-upload', group: GROUP, title: 'Uploading Images Through Thunder Client', nav: '7c. Uploading with Thunder Client', Body: ThunderUpload,
     lede: 'Upload a product image, step by step.' },
-  { slug: 'image-upload/validation-and-replacement', group: GROUP, title: 'Image Validation and Replacement', nav: 'Validation & replacement', Body: ValidationAndReplacement,
+  { slug: 'image-upload/validation-and-replacement', group: GROUP, title: 'Image Validation and Replacement', nav: '8. Product & image validation', Body: ValidationAndReplacement,
     lede: 'The checks every upload goes through, and what happens when you replace an image.' },
 ];

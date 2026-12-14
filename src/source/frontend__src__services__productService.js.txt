@@ -1,0 +1,32 @@
+
+import api from './api';
+
+// Get all products
+export const getProducts = async () => {
+  const response = await api.get('products/');
+  return response.data;
+};
+
+// Get a single product
+export const getProduct = async (id) => {
+  const response = await api.get(`products/${id}/`);
+  return response.data;
+};
+
+// Create a new product
+export const createProduct = async (productData) => {
+  const response = await api.post('products/create/', productData);
+  return response.data;
+};
+
+// Update an existing product
+export const updateProduct = async (id, productData) => {
+  const response = await api.put(`products/${id}/update/`, productData);
+  return response.data;
+};
+
+// Delete a product
+export const deleteProduct = async (id) => {
+  const response = await api.delete(`products/${id}/delete/`);
+  return response.data;
+};

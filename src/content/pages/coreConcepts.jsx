@@ -1,64 +1,222 @@
 import {
-  Callout, Chain, Code, Compare, H2, H3, L, Method, Mistakes, Steps, Table, Status,
+  Callout, Chain, Code, Compare, Figure, H2, H3, L, Method, Steps, Table, Status,
 } from '../../components/docs.jsx';
 import { DjangoVsDrfDiagram, RequestLifecycleDiagram } from '../../diagrams/index.jsx';
-import { CODE } from '../../lib/source.js';
+import { Flow } from '../../diagrams/primitives.jsx';
+import { CODE, AUTH, FRONT } from '../../lib/source.js';
 
 const GROUP = 'Core Concepts';
+
+/** "Why this step is needed" line used by the lifecycle steps. */
+const Why = ({ children }) => <p><strong>Why this step is needed:</strong> {children}</p>;
 
 /* ------------------------------------------------------------------ */
 function DjangoVsDrf() {
   return (
     <>
       <H2>Django vs Django REST Framework</H2>
-      <p>DRF is not a replacement for Django. It is an add-on.</p>
+      <p>DRF is not a replacement for Django. It is an add-on built on top of it.</p>
       <ul>
-        <li><strong>Django</strong> handles URLs, the database, users and settings. On its own, it is built to return HTML pages.</li>
-        <li><strong>DRF</strong> adds the tools an API needs: reading JSON, converting data to JSON, checking tokens, and returning JSON errors.</li>
+        <li><strong>Django</strong> handles URLs, the database, users, and settings. On its own, Django can also return JSON (for example with <code>JsonResponse</code>) and build APIs without DRF, though it is primarily designed around returning HTML pages.</li>
+        <li><strong>DRF</strong> adds dedicated API tools—serializers, API views, authentication, permissions, and browsable API support—so building and maintaining REST APIs takes much less repetitive code.</li>
       </ul>
       <Compare
         left={{ title: 'Django provides', body: <ul><li>URL routing</li><li>Models and the database</li><li>Users and password hashing</li><li>Settings and admin</li></ul> }}
-        right={{ title: 'DRF adds', body: <ul><li><code>@api_view</code>, <code>Request</code>, <code>Response</code></li><li>Serializers</li><li>Parsers (JSON, forms, files)</li><li>Authentication and permissions</li></ul> }}
+        right={{ title: 'DRF adds', body: <ul><li><code>@api_view</code>, <code>Request</code>, <code>Response</code></li><li>Serializers and validation</li><li>Parsers (JSON, forms, files)</li><li>Authentication, permissions, and browsable API</li></ul> }}
       />
       <p>
-        We use DRF because it saves us from writing the same code in every view: request data is already parsed,
-        serializers check the data, and errors are returned as JSON automatically.
+        We use DRF in our Product Catalogue because request data is parsed automatically, serializers validate and format data,
+        authentication runs before the view, and errors come back as clean JSON.
+      </p>
+
+      <H2>How DRF fits into Django</H2>
+      <p>
+        When a request arrives, Django still handles server startup, middleware, and URL routing first. DRF steps in right
+        before your view runs to inspect the request, check authentication and permissions, and convert your response into JSON.
       </p>
       <DjangoVsDrfDiagram />
 
+      <H2>Understanding the API request lifecycle</H2>
+      <p>
+        The <strong>request lifecycle</strong> is the journey of one request from the browser, through Django and DRF, and back
+        to the screen. Below is one real request from our project: the <strong>Products page</strong> in React asking Django for
+        the list of products.
+      </p>
+      <Chain label="The journey of GET /api/products/" items={[
+        'Products.jsx', 'api.js (Axios)', 'Django (runserver)', 'Middleware', 'config/urls.py', 'products/urls.py',
+        '@api_view checks', 'get_products view', 'Model + database', 'ProductSerializer', 'Response (JSON)', 'Back to React',
+      ]} />
+
+      <H3>Step 1: The frontend sends the request</H3>
+      <p>
+        When the Products page loads, <code>Products.jsx</code> calls <code>getProducts()</code> from <code>productService.js</code>,
+        which calls <code>api.get('products/')</code>. Our shared Axios instance (<code>api.js</code>) adds the backend base URL
+        and attaches the <code>Authorization: Bearer &lt;access token&gt;</code> header:
+      </p>
+      <Code lang="http" file="What the browser sends">{`
+GET /api/products/ HTTP/1.1
+Host: localhost:8000
+Origin: http://localhost:5173
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+`}</Code>
+      <Why>React runs in the browser and cannot read SQLite directly, so it asks the backend for data over HTTP.</Why>
+
+      <H3>Step 2: Django receives the request</H3>
+      <p>
+        <code>python manage.py runserver</code> listens on port 8000. When the HTTP text arrives, Django turns it into a Python
+        <code> HttpRequest</code> object with attributes such as <code>request.method</code>, <code>request.path</code>,
+        <code> request.headers</code>, and <code>request.COOKIES</code>.
+      </p>
+      <Why>Python views work with a structured <code>HttpRequest</code> object instead of parsing raw network text.</Why>
+
+      <H3>Step 3: Middleware runs</H3>
+      <p>
+        Before any view runs, the request passes through each class listed in <code>MIDDLEWARE</code> in order:
+      </p>
+      <Code lang="python" file="backend/config/settings.py" code={CODE.middleware} mark={['CorsMiddleware', 'CsrfViewMiddleware']} />
+      <ul>
+        <li><code>CorsMiddleware</code> checks the <code>Origin</code> header (<code>http://localhost:5173</code>) and adds CORS headers to the response so the browser allows React to read it.</li>
+        <li><code>CsrfViewMiddleware</code> skips our API views because DRF marks <code>@api_view</code> functions exempt (cookie-based auth views enforce CSRF manually in <L to="authentication/csrf-and-cookies">CSRF and Cookie Helpers</L>).</li>
+        <li>The remaining middleware handles security headers, sessions, URL normalization, and clickjacking protection.</li>
+      </ul>
+      <Callout type="note" title="Why the browser sometimes sends an OPTIONS preflight request">
+        React runs on <code>http://localhost:5173</code> and Django runs on <code>http://localhost:8000</code>—two different origins.
+        When a cross-origin request includes a custom header like <code>Authorization</code> (or uses methods like <code>PUT</code>,
+        <code>PATCH</code>, or <code>DELETE</code>), the browser first sends a small <code>OPTIONS</code> <strong>preflight</strong> request
+        asking the server for permission. <code>CorsMiddleware</code> checks <code>CORS_ALLOWED_ORIGINS</code> and answers that
+        <code> OPTIONS</code> request directly. Only after the browser receives an allowed preflight response does it send the actual
+        <code> GET</code>, <code>POST</code>, <code>PUT</code>, or <code>DELETE</code> request.
+      </Callout>
+      <Why>Shared checks that apply to every request live in one place instead of inside every view.</Why>
+
+      <H3>Step 4: URL routing finds the view</H3>
+      <p>
+        Django matches <code>/api/products/</code> starting from <code>ROOT_URLCONF = 'config.urls'</code>:
+      </p>
+      <Steps>
+        <li><strong>config/urls.py</strong><code>path('api/', include('products.urls'))</code> matches <code>api/</code> and passes <code>products/</code> to the app’s URL file.</li>
+        <li><strong>products/urls.py</strong><code>path('products/', get_products, …)</code> matches, pointing Django to <code>get_products(request)</code>.</li>
+        <li><strong>No match?</strong>Django stops and returns <Status code={404} />.</li>
+      </Steps>
+      <Why>Routing maps each URL path to the Python function that handles it (see <L to="authentication/urls">URL routing</L>).</Why>
+
+      <H3>Step 5: @api_view runs DRF’s checks</H3>
+      <p>
+        <code>get_products</code> is decorated with <code>@api_view(['GET'])</code>. Before your function body executes, DRF wraps
+        <code>HttpRequest</code> in a DRF <code>Request</code> and runs its security and method checks:
+      </p>
+      <Steps>
+        <li><strong>Authentication</strong><code>JWTAuthentication</code> reads the <code>Authorization</code> header and sets <code>request.user</code>. Invalid or expired token → <Status code={401} />.</li>
+        <li><strong>Permission</strong><code>IsAuthenticated</code> requires a logged-in user. Missing token → <Status code={401} />.</li>
+        <li><strong>Throttling</strong>Only login has a rate limit in our project (too many attempts → <Status code={429} />).</li>
+        <li><strong>Method</strong>Only <code>GET</code> is listed here, so sending <code>POST</code> returns <Status code={405} />.</li>
+      </Steps>
+      <Why>Authentication and permissions run automatically before any view code touches the database.</Why>
+
+      <H3>Step 6: The view runs and talks to the database</H3>
+      <Code lang="python" file="backend/products/views.py" code={CODE.getProducts} lines mark={['Product.objects.all()', 'ProductSerializer(products, many=True)', 'return Response(']} />
+      <p>
+        <code>Product.objects.all()</code> uses the Django model to query every row in the products table and return Python
+        <code> Product</code> objects.
+      </p>
+      <Why>The view contains the logic specific to this endpoint: which data to fetch or change.</Why>
+
+      <H3>Step 7: The serializer converts the data</H3>
+      <p>
+        <code>ProductSerializer(products, many=True)</code> converts each <code>Product</code> object into plain JSON-friendly
+        fields inside <code>serializer.data</code>. For requests that send data (like creating a product), the serializer works in
+        reverse to validate input before saving.
+      </p>
+      <Why>Python model objects cannot travel directly over HTTP; serializers bridge models and JSON (see <L to="core-concepts/serializers-and-views">Serializers and API Views</L>).</Why>
+
+      <H3>Step 8: The response is built</H3>
+      <p>
+        <code>Response({'{'}"message": …, "data": serializer.data{'}'}, status=status.HTTP_200_OK)</code> renders the dictionary into
+        JSON and sets <code>Content-Type: application/json</code>. On the way back out, <code>CorsMiddleware</code> adds the CORS headers:
+      </p>
+      <Code lang="http" file="What Django sends back">{`
+HTTP/1.1 200 OK
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+Access-Control-Allow-Credentials: true
+
+{"message": "Products retrieved successfully", "data": [{"id": 1, "name": "Wireless Mouse", ...}]}
+`}</Code>
+      <Why>JSON and HTTP status codes give any client a predictable response format.</Why>
+
+      <H3>Step 9: React receives the response</H3>
+      <p>
+        Notice how the two frontend files work together with Django’s <code>{'{ message, data }'}</code> response:
+      </p>
+      <ol>
+        <li>
+          In <code>productService.js</code>, <code>getProducts()</code> calls <code>api.get('products/')</code> and returns
+          Axios’s <code>response.data</code>—which is Django’s JSON body (<code>{'{ message: "...", data: [...] }'}</code>).
+        </li>
+        <li>
+          In <code>Products.jsx</code>, <code>const response = await getProducts()</code> receives that JSON body, and
+          <code> setProducts(response.data)</code> extracts the array inside Django’s <code>"data"</code> field so React can render the product list.
+        </li>
+      </ol>
+      <Code lang="javascript" file="frontend/src/services/productService.js (getProducts)">{`
+export const getProducts = async () => {
+  const response = await api.get('products/');
+  return response.data;
+};
+`}</Code>
+      <Code lang="jsx" file="frontend/src/pages/Products.jsx" code={FRONT.productsState} mark={['getProducts()', 'setProducts(response.data)']} />
+      <Why>Unwrapping Axios’s response in the service layer and storing the product array in React state keeps components clean and updates the UI.</Why>
+
+      <Callout type="tip" title="If the access token has expired">
+        At step 5, DRF returns <Status code={401} />. Axios’s response interceptor in <code>api.js</code> catches that 401,
+        requests a fresh token from <code>/api/token/refresh/</code>, and retries the request automatically (explained in
+        <L to="frontend/refresh-logout" s="response-interceptor-recovering-from-errors"> Response interceptor</L>).
+      </Callout>
+
       <H2>How DRF handles a request</H2>
       <p>
-        In this project, DRF is switched on for a view by one line: the <code>@api_view</code> decorator. (A <em>decorator</em> is a
-        line starting with <code>@</code> that adds behaviour to the function below it.)
+        Here is another view from our project—fetching one product by ID—showing how compact a DRF view becomes:
       </p>
-      <Code lang="python" file="backend/products/views.py" code={CODE.getProduct} mark={['@api_view', '@permission_classes']} />
-      <p>Before this function runs, DRF has already:</p>
-      <ol>
-        <li><strong>Checked the token</strong>, to find out who the user is.</li>
-        <li><strong>Checked permissions</strong>: <code>IsAuthenticated</code> means only logged-in users get through.</li>
-        <li><strong>Checked the method</strong>: only <code>GET</code> is allowed here. Anything else gets <Status code={405} />.</li>
-      </ol>
-      <p>
-        That’s why the function body is so short. It only does the part unique to this endpoint: find the product, convert it,
-        return it. If the product doesn’t exist, <code>get_object_or_404</code> makes DRF return a JSON 404 error.
-      </p>
+      <Code lang="python" file="backend/products/views.py" code={CODE.getProduct} mark={['@api_view', '@permission_classes', 'Response(']} />
+      <p>Five DRF building blocks make this short function work:</p>
+      <ul>
+        <li><strong><code>@api_view(['GET'])</code>:</strong> Wraps the function as a DRF API view and rejects unsupported HTTP methods with <Status code={405} />.</li>
+        <li><strong><code>Request</code>:</strong> Replaces Django’s basic <code>HttpRequest</code> with DRF’s <code>request</code>, giving you parsed <code>request.data</code> and authenticated <code>request.user</code>.</li>
+        <li><strong>Authentication:</strong> Our default <code>JWTAuthentication</code> reads the Bearer token from the header before the view runs.</li>
+        <li><strong>Permissions:</strong> <code>@permission_classes([IsAuthenticated])</code> blocks unauthenticated requests with <Status code={401} />.</li>
+        <li><strong><code>Response</code>:</strong> Converts the Python dictionary from <code>ProductSerializer</code> into JSON and attaches the HTTP status code.</li>
+      </ul>
 
-      <H2>The request lifecycle</H2>
-      <p>The <strong>lifecycle</strong> is the journey of one request through the project. Every request passes the same checkpoints, in the same order:</p>
+      <H2 id="the-request-lifecycle">Request lifecycle diagram and common HTTP errors</H2>
+      <p>
+        For quick revision, here is the full checkpoint order every request passes through and the status code returned when a checkpoint fails:
+      </p>
       <RequestLifecycleDiagram />
       <Steps>
-        <li><strong>Find the view</strong>Django matches the URL. No match → 404.</li>
-        <li><strong>Check the token</strong>A broken or expired token → 401.</li>
-        <li><strong>Check permission</strong>No token at all on a protected endpoint → 401.</li>
-        <li><strong>Check the method</strong>Method not allowed → 405.</li>
-        <li><strong>Read the body</strong>Wrong format (e.g. JSON where a file upload is expected) → 415.</li>
-        <li><strong>Validate the data</strong>Invalid fields → 400.</li>
-        <li><strong>Save and respond</strong>Success → 200 or 201 with JSON.</li>
+        <li><strong>Find the view</strong>URL does not match any route → <Status code={404} />.</li>
+        <li><strong>Check the token</strong>Invalid or expired JWT → <Status code={401} />.</li>
+        <li><strong>Check permission</strong>No token on a protected endpoint → <Status code={401} />.</li>
+        <li><strong>Check the method</strong>HTTP method not listed in <code>@api_view</code> → <Status code={405} />.</li>
+        <li><strong>Read the body</strong>Wrong format (for example, JSON sent to a multipart image upload endpoint) → <Status code={415} />.</li>
+        <li><strong>Validate the data</strong>Serializer validation fails → <Status code={400} />.</li>
+        <li><strong>Save and respond</strong>All checks pass → <Status code={200} /> or <Status code={201} /> with JSON.</li>
       </Steps>
-      <Callout type="tip" title="Use this to debug">
-        A request stops at the first checkpoint that fails. If you get a 401, your data was never even looked at. Fix the
-        token first, then check the next error.
-      </Callout>
+
+      <H2>Debugging API requests</H2>
+      <p>
+        Because a request stops at the <strong>first</strong> checkpoint that fails, the HTTP status code tells you immediately where
+        to look:
+      </p>
+      <ul>
+        <li>If you get <Status code={401} />, your view function and serializer never ran—check that you sent a valid <code>Authorization: Bearer &lt;token&gt;</code> header.</li>
+        <li>If you get <Status code={405} />, check that your HTTP method matches the view’s <code>@api_view([...])</code> list.</li>
+        <li>If you get <Status code={415} />, check your request <code>Content-Type</code> (for example, use <code>multipart/form-data</code> instead of JSON when uploading a product image).</li>
+        <li>If you get <Status code={400} />, the request reached the serializer—read the returned field errors to see what failed validation.</li>
+      </ul>
+      <p>
+        See <L to="troubleshooting/http-errors">HTTP Errors</L> for a full error guide, or test endpoints step by step in{' '}
+        <L to="testing/thunder-client-setup">Thunder Client</L>.
+      </p>
     </>
   );
 }
@@ -69,12 +227,17 @@ function HttpBasics() {
     <>
       <H2>What is an API?</H2>
       <p>
-        An <strong>API</strong> (Application Programming Interface) is a way for one program to talk to another. A web API
-        receives requests over the internet and answers with <strong>data</strong>, usually JSON, instead of web pages.
+        An <strong>API</strong> (Application Programming Interface) is a defined way for one program to talk to another. A web API
+        listens for requests over the network and returns structured <strong>data</strong> (usually JSON) instead of HTML web pages.
       </p>
-      <p>The program that sends a request is the <strong>client</strong>. The program that answers is the <strong>server</strong> (our Django project).</p>
-      <Chain label="Request and response" items={['Client sends a request', 'Django runs the code', 'Server sends a response']} />
-      <p>Here is a real example: a client asks for product number 1.</p>
+      <p>
+        In our <strong>Product Catalogue</strong> project, the React frontend runs in the browser and the Django backend runs on the
+        server. React cannot query <code>db.sqlite3</code> or call Python functions directly—so frontend and backend communicate through
+        an API. The program that sends a request is the <strong>client</strong> (React or Thunder Client), and the program that
+        answers is the <strong>server</strong> (our Django + DRF backend).
+      </p>
+      <Chain label="Request and response" items={['Client sends a request', 'Django + DRF process it', 'Server sends a JSON response']} />
+      <p>Here is a real example from our project: a client requests product number 1.</p>
       <Code lang="http" file="A request and its response">{`
 GET /api/products/1/ HTTP/1.1
 Host: 127.0.0.1:8000
@@ -86,78 +249,56 @@ Content-Type: application/json
 {"message": "Product retrieved successfully", "data": {"id": 1, "name": "Wireless Mouse", ...}}
 `}</Code>
       <ul>
-        <li><code>GET</code> means “I want to read something”. <code>/api/products/1/</code> says what: product 1.</li>
-        <li><code>Authorization</code> carries the access token that proves the user is logged in.</li>
-        <li><code>200 OK</code> means the request worked.</li>
-        <li>The last line is the data, in JSON.</li>
+        <li><code>GET</code> tells the server what to do (read data), and <code>/api/products/1/</code> names which product to fetch.</li>
+        <li><code>Authorization</code> carries the JWT access token proving the user is signed in.</li>
+        <li><code>200 OK</code> tells the client the request succeeded, and the last line returns the product data as JSON.</li>
       </ul>
 
       <H2>What is REST?</H2>
       <p>
-        <strong>REST</strong> is a common style for designing APIs. It’s not something you install. It’s a set of habits that makes
-        APIs predictable:
+        <strong>REST</strong> stands for <strong>Representational State Transfer</strong>. It is not a library or framework you install—it
+        is a simple set of design conventions that makes web APIs predictable and easy to use.
       </p>
+      <p>An API is called <strong>RESTful</strong> when it follows a few practical rules:</p>
       <ul>
-        <li>The <strong>URL</strong> says <em>which thing</em> you want (e.g. <code>/api/products/1/</code>).</li>
-        <li>The <strong>method</strong> says <em>what to do</em> with it (read, create, update, delete).</li>
-        <li>The server answers with <strong>JSON</strong> and a <strong>status code</strong>.</li>
-        <li>Each request carries everything the server needs. The server doesn’t remember you between requests, which is why every protected request sends a token.</li>
+        <li><strong>Resources and endpoints:</strong> Data is treated as <em>resources</em> (such as products), and each resource lives at a clear URL called an <em>endpoint</em> (such as <code>/api/products/</code> or <code>/api/products/1/</code>).</li>
+        <li><strong>Standard HTTP methods:</strong> The HTTP method—not the URL alone—describes the action (read, create, update, or delete).</li>
+        <li><strong>JSON + status codes:</strong> The server responds with a consistent data format (JSON) and an HTTP status code telling you what happened.</li>
+        <li><strong>Stateless requests:</strong> The server does not remember previous requests in memory, so every protected request must include its own authentication token.</li>
       </ul>
-      <Table head={['You want to…', 'Method', 'URL']} rows={[
-        ['See every product', <Method m="GET" />, <code>/api/products/</code>],
-        ['See product 1', <Method m="GET" />, <code>/api/products/1/</code>],
-        ['Add a new product', <Method m="POST" />, <code>/api/products/create/</code>],
-        ['Change product 1', <><Method m="PUT" /> <Method m="PATCH" /></>, <code>/api/products/1/update/</code>],
-        ['Remove product 1', <Method m="DELETE" />, <code>/api/products/1/delete/</code>],
+
+      <H3>Why URLs look like /api/products/</H3>
+      <ul>
+        <li><code>/api/</code> separates our JSON API endpoints from other Django paths like <code>/admin/</code> and <code>/media/</code>.</li>
+        <li><code>/products/</code> uses a clear plural noun for the collection of all products, and <code>/products/1/</code> points to one specific product by its ID.</li>
+        <li>Because the endpoints follow one consistent pattern, any client—React, Thunder Client, or a mobile app—can use the same API.</li>
+      </ul>
+      <Table head={['Goal in Product Catalogue', 'Method', 'Endpoint URL']} rows={[
+        ['List all products', <Method m="GET" />, <code>/api/products/</code>],
+        ['View product 1', <Method m="GET" />, <code>/api/products/1/</code>],
+        ['Create a new product', <Method m="POST" />, <code>/api/products/create/</code>],
+        ['Update product 1', <><Method m="PUT" /> <Method m="PATCH" /></>, <code>/api/products/1/update/</code>],
+        ['Delete product 1', <Method m="DELETE" />, <code>/api/products/1/delete/</code>],
       ]} />
       <Callout type="note">
-        Strict REST would use one URL for all of these (e.g. <code>PUT /api/products/1/</code>). This project adds words like
-        <code> create/</code> and <code>update/</code> so each view has its own URL. That’s easier to follow while learning.
+        Strict REST often uses a single URL for multiple actions (for example, sending <code>PUT</code> or <code>DELETE</code> directly
+        to <code>/api/products/1/</code>). This project uses explicit paths like <code>create/</code>, <code>update/</code>, and
+        <code> delete/</code> so each Django view function has its own clear URL while you learn.
       </Callout>
 
-      <H2>HTTP methods</H2>
-      <p>The <strong>method</strong> is the first word of every request. It tells the server what you want to do.</p>
-      <Table head={['Method', 'Meaning', 'Used in this project for']} rows={[
-        [<Method m="GET" />, 'Read data', 'Listing products, viewing one product'],
-        [<Method m="POST" />, 'Create something, or perform an action', 'Create product, login'],
-        [<Method m="PUT" />, 'Replace all fields', 'Updating a product completely'],
-        [<Method m="PATCH" />, 'Change some fields', 'Updating part of a product'],
-        [<Method m="DELETE" />, 'Remove data', 'Deleting a product'],
-      ]} />
+      <H2>What is JSON?</H2>
       <p>
-        Login uses POST because it sends a password in the body. GET requests put data in
-        the URL, where it can end up in logs. The difference between PUT and PATCH is explained in
-        <L to="crud/update"> Update using PUT and PATCH</L>.
+        <strong>JSON</strong> (JavaScript Object Notation) is a lightweight plain-text format for representing structured data. APIs
+        use JSON because plain text travels easily over HTTP, people can read it quickly, and both Python (DRF) and JavaScript
+        (React / Axios) convert between JSON and native objects automatically.
       </p>
 
-      <H2>HTTP status codes</H2>
-      <p>Every response has a three-digit <strong>status code</strong> that says how things went. The first digit tells you the most:</p>
+      <H3>Objects, arrays, keys, and values</H3>
       <ul>
-        <li><strong>2xx</strong>: it worked.</li>
-        <li><strong>4xx</strong>: your request was wrong (missing token, bad data, wrong URL). Fix the request.</li>
-        <li><strong>5xx</strong>: the server crashed. Check the terminal running <code>runserver</code>.</li>
+        <li><strong>Object (<code>{'{ ... }'}</code>):</strong> A collection of <code>"key": value</code> pairs wrapped in curly braces. Keys are always double-quoted strings.</li>
+        <li><strong>Array (<code>[ ... ]</code>):</strong> An ordered list of items wrapped in square brackets—such as a list of product objects.</li>
+        <li><strong>Values:</strong> Can be strings (<code>"Wireless Mouse"</code>), numbers (<code>1</code>), booleans (<code>true</code> / <code>false</code>), <code>null</code>, nested objects, or arrays.</li>
       </ul>
-      <p>These are the codes the product endpoints return:</p>
-      <Table head={['Code', 'Name', 'When you see it']} rows={[
-        [<Status code={200} />, 'OK', 'List, view, update or delete worked'],
-        [<Status code={201} />, 'Created', 'Create product worked'],
-        [<Status code={400} />, 'Bad Request', 'The data you sent is invalid'],
-        [<Status code={401} />, 'Unauthorized', 'No access token, or an invalid or expired one'],
-        [<Status code={404} />, 'Not Found', 'The URL or the product doesn’t exist'],
-        [<Status code={405} />, 'Method Not Allowed', 'Wrong method for this URL'],
-        [<Status code={415} />, 'Unsupported Media Type', 'Wrong body format (e.g. JSON instead of a form)'],
-        [<Status code={500} />, 'Internal Server Error', 'The code crashed'],
-      ]} />
-      <p>
-        In the views, codes are written as named constants like <code>status.HTTP_201_CREATED</code>, which are easier to read than
-        bare numbers. What to do about each error is in <L to="troubleshooting/http-errors">Troubleshooting</L>.
-      </p>
-
-      <H2>JSON</H2>
-      <p>
-        <strong>JSON</strong> is the text format APIs use to send data. Every language (JavaScript, Swift, Python…) can read it, so
-        any client can use the API.
-      </p>
       <Code lang="json" file="A product as JSON">{`
 {
   "id": 1,
@@ -168,23 +309,152 @@ Content-Type: application/json
   "created_at": "2026-11-21T14:40:12.481203Z"
 }
 `}</Code>
-      <p>JSON looks like a Python dictionary, with a few differences:</p>
+      <p>JSON looks similar to a Python dictionary, with four important syntax differences:</p>
       <Table head={['', 'Python', 'JSON']} rows={[
-        ['Strings', <><code>'Mouse'</code> or <code>"Mouse"</code></>, <>double quotes only: <code>"Mouse"</code></>],
-        ['True / false', <><code>True</code>, <code>False</code></>, <><code>true</code>, <code>false</code></>],
-        ['Nothing', <code>None</code>, <code>null</code>],
+        ['Strings & keys', <><code>'Mouse'</code> or <code>"Mouse"</code></>, <>double quotes only: <code>"Mouse"</code></>],
+        ['Booleans', <><code>True</code>, <code>False</code></>, <><code>true</code>, <code>false</code></>],
+        ['Empty value', <code>None</code>, <code>null</code>],
         ['Trailing comma', 'allowed', 'not allowed'],
       ]} />
       <H3>Things to notice in the product above</H3>
       <ul>
-        <li><code>price</code> is text (<code>"25.99"</code>), so no precision is lost.</li>
-        <li><code>created_at</code> is a date in UTC (the <code>Z</code> at the end).</li>
-        <li><code>image</code> is a path; add <code>http://127.0.0.1:8000</code> in front to open it.</li>
+        <li><code>price</code> is sent as a string (<code>"25.99"</code>) so decimal precision is preserved.</li>
+        <li><code>created_at</code> is formatted as an ISO-8601 UTC timestamp (ending in <code>Z</code>).</li>
+        <li><code>image</code> is a relative path under <code>/media/</code>; the frontend prefixes the backend server address to display it.</li>
       </ul>
+
+      <H3>JSON request data vs. JSON response data</H3>
+      <Compare
+        left={{
+          title: 'JSON request data (Client → Server)',
+          body: (
+            <>
+              <p>Data the client sends when creating an account or logging in, for example to <code>POST /api/login/</code>:</p>
+              <Code lang="json" file="Request body">{`
+{
+  "username": "atlas_dev",
+  "password": "my_password"
+}
+`}</Code>
+              <p><em>Exception:</em> Creating or updating a product sends <code>multipart/form-data</code> instead of JSON because JSON cannot carry image files (see <L to="image-upload/fundamentals">Image upload</L>).</p>
+            </>
+          ),
+        }}
+        right={{
+          title: 'JSON response data (Server → Client)',
+          body: (
+            <>
+              <p>Data DRF sends back. Our product endpoints return an object containing a <code>"message"</code> and a <code>"data"</code> object or array:</p>
+              <Code lang="json" file="Response body (GET /api/products/)">{`
+{
+  "message": "Products retrieved successfully",
+  "data": [
+    {
+      "id": 1,
+      "name": "Wireless Mouse",
+      "price": "25.99"
+    }
+  ]
+}
+`}</Code>
+            </>
+          ),
+        }}
+      />
+
+      <H2>What is HTTP?</H2>
       <p>
-        Most endpoints receive JSON. Creating and updating products is different: they receive a <strong>form with a file</strong>,
-        because JSON can’t carry an image. See <L to="image-upload/fundamentals">Image upload</L>.
+        <strong>HTTP</strong> (HyperText Transfer Protocol) is the set of rules clients and servers use to exchange messages across
+        the web. Every HTTP exchange consists of one <strong>request</strong> from the client (such as React/Axios) followed by one
+        <strong> response</strong> from the server (Django/DRF).
       </p>
+      <Table head={['An HTTP request contains…', 'Example from our project']} rows={[
+        ['Method (what action to perform)', <code>POST</code>],
+        ['URL (which endpoint to call)', <code>/api/login/</code>],
+        ['Headers (metadata about the request)', <><code>Content-Type: application/json</code>, <code>X-CSRFToken: …</code></>],
+        ['Body (optional data sent to the server)', <code>{'{"username": "atlas_dev", "password": "…"}'}</code>],
+      ]} />
+      <Table head={['An HTTP response contains…', 'Example from our project']} rows={[
+        ['Status code (did it succeed or fail?)', <Status code={200} />],
+        ['Headers (metadata from the server)', <><code>Content-Type: application/json</code>, <code>Set-Cookie: refresh_token=…</code></>],
+        ['Body (the returned JSON payload)', <code>{'{"message": "Login successful", "access": "eyJ…", "user": {…}}'}</code>],
+      ]} />
+      <p>
+        Because HTTP is <strong>stateless</strong>, the server treats each request independently. That is why every protected product
+        request must send the <code>Authorization: Bearer &lt;token&gt;</code> header again.
+      </p>
+
+      <H3>HTTP methods</H3>
+      <p>The <strong>HTTP method</strong> tells the backend what operation you want to perform on the target URL:</p>
+      <Table head={['Method', 'Meaning', 'When used in our project']} rows={[
+        [<Method m="GET" />, 'Read data without modifying anything', <>Fetching all products (<code>/api/products/</code>), viewing one product (<code>/api/products/1/</code>), getting a CSRF token (<code>/api/csrf/</code>)</>],
+        [<Method m="POST" />, 'Create a resource or run an action', <>Creating a product (<code>/api/products/create/</code>), registering, logging in, refreshing tokens, logging out</>],
+        [<Method m="PUT" />, 'Replace all editable fields of a resource', <>Full product update at <code>/api/products/1/update/</code> (name, description, price, and image must all be provided)</>],
+        [<Method m="PATCH" />, 'Partially update selected fields', <>Partial product update at <code>/api/products/1/update/</code> (for example, changing only the price)</>],
+        [<Method m="DELETE" />, 'Remove a resource', <>Deleting a product at <code>/api/products/1/delete/</code></>],
+      ]} />
+      <p>
+        Login uses <code>POST</code> rather than <code>GET</code> so credentials stay in the request body instead of the URL. See{' '}
+        <L to="crud/update">Update using PUT and PATCH</L> for the full difference between <code>PUT</code> and <code>PATCH</code>.
+      </p>
+
+      <H2>HTTP status codes</H2>
+      <p>Every HTTP response begins with a three-digit <strong>status code</strong>:</p>
+      <ul>
+        <li><strong>2xx (Success):</strong> The server understood and completed the request.</li>
+        <li><strong>4xx (Client error):</strong> Something in the request was missing, invalid, or not permitted.</li>
+        <li><strong>5xx (Server error):</strong> Something crashed on the backend (check the <code>runserver</code> terminal).</li>
+      </ul>
+      <Table head={['Code', 'Name', 'Meaning & example in our project']} rows={[
+        [<Status code={200} />, 'OK', <>Request succeeded—returned by <code>GET</code> product list/detail, <code>PUT</code>/<code>PATCH</code> update, <code>DELETE</code> product, login, token refresh, and logout.</>],
+        [<Status code={201} />, 'Created', <>New resource saved—returned when <code>POST /api/register/</code> creates a user or <code>POST /api/products/create/</code> creates a product.</>],
+        [<Status code={204} />, 'No Content', <>Succeeded with no response body (often used for <code>DELETE</code> in REST APIs; our <code>delete_product</code> returns <code>200 OK</code> because it includes a JSON message).</>],
+        [<Status code={400} />, 'Bad Request', <>Submitted data failed validation—for example, missing product fields, an image over 2 MB, or a weak password in <code>RegisterSerializer</code>.</>],
+        [<Status code={401} />, 'Unauthorized', <>Authentication failed—missing, invalid, or expired Bearer token on a product route, or wrong username/password on <code>/api/login/</code>.</>],
+        [<Status code={403} />, 'Forbidden', <>Request blocked by a security or permission check—for example, <code>enforce_csrf</code> rejects <code>login</code>, <code>token/refresh</code>, or <code>logout</code> if the CSRF token is missing or invalid.</>],
+        [<Status code={404} />, 'Not Found', <>URL path does not exist, or <code>get_object_or_404(Product, id=pk)</code> finds no product with that ID.</>],
+        [<Status code={405} />, 'Method Not Allowed', <>HTTP method is not allowed on that URL—for example, sending <code>POST</code> to <code>/api/products/</code> (which only accepts <code>GET</code>).</>],
+        [<Status code={415} />, 'Unsupported Media Type', <>Request body format is wrong—for example, sending JSON instead of <code>multipart/form-data</code> to <code>/api/products/create/</code>.</>],
+        [<Status code={500} />, 'Internal Server Error', 'Unhandled Python error on the Django server. Check the backend terminal traceback to see what crashed.'],
+      ]} />
+      <p>
+        In our views, DRF provides readable constants such as <code>status.HTTP_201_CREATED</code> instead of raw numbers. See{' '}
+        <L to="troubleshooting/http-errors">HTTP Errors</L> for how to fix common error responses.
+      </p>
+
+      <H2>How REST, HTTP and JSON work together</H2>
+      <p>Each concept plays a distinct role in every API call:</p>
+      <Table head={['Concept', 'Question it answers', 'In our Product Catalogue']} rows={[
+        [<strong>REST</strong>, 'How are URLs and actions structured?', <>Endpoints name resources (<code>/api/products/</code>) and HTTP methods name operations.</>],
+        [<strong>HTTP</strong>, 'How does the message travel?', 'Carries the method, URL, headers, optional body, and status code between React and Django.'],
+        [<strong>JSON</strong>, 'How is the data formatted?', 'Structured text inside request/response bodies that both Python and JavaScript understand.'],
+      ]} />
+      <p>
+        <strong>Practical example:</strong> React opens the Products page and requests the product list from Django REST Framework:
+      </p>
+      <Steps>
+        <li>
+          <strong>REST defines the target and action</strong>
+          Reading the product collection maps to the <code>GET</code> method on the <code>/api/products/</code> resource endpoint.
+        </li>
+        <li>
+          <strong>HTTP sends the request</strong>
+          <code>Products.jsx</code> calls <code>getProducts()</code> in <code>productService.js</code>, and Axios sends an HTTP
+          <code> GET /api/products/</code> request with the <code>Authorization: Bearer &lt;access&gt;</code> header.
+        </li>
+        <li>
+          <strong>Django + DRF send an HTTP response with JSON</strong>
+          The <code>get_products</code> view checks the token, fetches all <code>Product</code> rows, serializes them with
+          <code> ProductSerializer</code>, and returns an HTTP <Status code={200} /> response containing JSON:
+          <code> {'{"message": "Products retrieved successfully", "data": [...]}'}</code>.
+        </li>
+        <li>
+          <strong>React reads the JSON data</strong>
+          Axios parses the JSON text into a JavaScript object. <code>getProducts()</code> returns <code>response.data</code> (the
+          <code> {'{ message, data }'}</code> object), and <code>Products.jsx</code> calls <code>setProducts(response.data)</code> to
+          store the product array and display the products on the page.
+        </li>
+      </Steps>
     </>
   );
 }
@@ -193,109 +463,192 @@ Content-Type: application/json
 function SerializersAndViews() {
   return (
     <>
-      <p>Every endpoint is built from two pieces: a <strong>serializer</strong> that checks and converts data, and a <strong>view</strong> that handles the request.</p>
-
-      <H2>Serializers</H2>
-      <H3>What is a serializer?</H3>
-      <p>A serializer is a class that converts data between JSON and Python objects, and checks incoming data before it is saved.</p>
-      <Callout type="analogy">
-        Think of a serializer as a shop assistant at the order desk. They check every incoming order before it goes to the
-        warehouse, and write a clear receipt for every order going out.
-      </Callout>
-
-      <H3>Why do we need one?</H3>
       <p>
-        <code>Product.objects.get(id=1)</code> gives you a Python object. JSON can’t hold Python objects, only simple values like text
-        and numbers. Some field values are also not JSON-friendly: the price is a <code>Decimal</code> and the date is a
-        <code> datetime</code>. The serializer decides how each one becomes JSON.
+        Every API endpoint relies on two building blocks: a <strong>serializer</strong> that checks and converts data, and an
+        <strong> API view</strong> that handles the request and returns a response.
       </p>
 
-      <H3>How does it work?</H3>
-      <p>A serializer works in two directions.</p>
-      <p><strong>Going out (serialization):</strong> object → JSON.</p>
-      <Chain label="Serialization" items={['Product object', 'ProductSerializer(product)', 'serializer.data', 'JSON']} />
-      <p><strong>Coming in (deserialization):</strong> JSON → checked data → saved object.</p>
-      <Chain label="Deserialization" items={['request.data', 'ProductSerializer(data=…)', 'is_valid()', 'save()', 'Product row']} />
-
-      <H3>is_valid() and validated_data</H3>
+      <H2>What is a Serializer?</H2>
       <p>
-        <strong>Validation</strong> means checking the rules: required fields are present, the name is at most 100 characters, the
-        price is a number, the image is a real picture.
+        A <strong>serializer</strong> converts data between Django model objects and JSON-ready Python structures, and validates
+        incoming request data before it is saved to the database.
       </p>
       <p>
-        <code>serializer.is_valid()</code> runs every check and returns <code>True</code> or <code>False</code>. If it passes,
-        <code> serializer.validated_data</code> holds the cleaned values:
+        We need serializers because <code>Product.objects.get(id=1)</code> returns a Python object containing types like
+        <code> Decimal</code> (<code>price</code>), <code>datetime</code> (<code>created_at</code>), and an
+        <code> ImageField</code> file—none of which JSON can send directly. Serializers work in two directions:
+        <strong> serialization</strong> turns a model into JSON-ready data (<code>serializer.data</code>), while
+        <strong> deserialization</strong> validates incoming <code>request.data</code> so it can be saved safely.
       </p>
-      <Code lang="text" file="Illustration: validated_data after a valid create request">{`
+      <Compare
+        left={{
+          title: 'Product model instance (Python)',
+          body: (
+            <Code lang="python" file="Product.objects.get(id=1)">{`
+product.id          # 1
+product.name        # 'Wireless Mouse'
+product.price       # Decimal('25.99')
+product.image       # <ImageFieldFile: products/mouse.png>
+product.created_at  # datetime(2026, 11, 21, 14, 40, ...)
+`}</Code>
+          ),
+        }}
+        right={{
+          title: 'Serialized JSON-ready output',
+          body: (
+            <Code lang="json" file="ProductSerializer(product).data">{`
 {
-    'name': 'Wireless Mouse',
-    'description': 'Ergonomic 2.4 GHz wireless mouse',
-    'price': Decimal('25.99'),
-    'image': <InMemoryUploadedFile: mouse.png (image/png)>
+  "id": 1,
+  "name": "Wireless Mouse",
+  "description": "Ergonomic 2.4 GHz wireless mouse",
+  "price": "25.99",
+  "image": "/media/products/mouse.png",
+  "created_at": "2026-11-21T14:40:12.481203Z"
 }
 `}</Code>
+          ),
+        }}
+      />
+
+      <H2>Understanding ModelSerializer</H2>
       <p>
-        The price is now a <code>Decimal</code>, and <code>id</code> and <code>created_at</code> are missing because clients can’t set
-        them. If validation fails, <code>serializer.errors</code> holds the messages instead, for example
-        <code> {'{"price": ["A valid number is required."]}'}</code>.
+        <code>ModelSerializer</code> is a DRF shortcut that builds serializer fields and default save behavior directly from a
+        Django model, so you do not have to re-declare every column manually. Here is our project’s <code>ProductSerializer</code>:
       </p>
+      <Code lang="python" file="backend/products/serializers.py" lines mark={['class Meta:', 'model = Product', "fields = '__all__'", 'def validate_image']}>{`
+from rest_framework import serializers
+from .models import Product
 
-      <H3>save(): create() or update()</H3>
-      <p><code>serializer.save()</code> writes to the database. Which one it does depends on how you created the serializer:</p>
-      <Code lang="python" file="The three ways views.py constructs serializers">{`
-# 1. Create: only incoming data  →  save() calls create()
-ProductSerializer(data=request.data)
 
-# 2. Read: only an instance (or a queryset with many=True)  →  use .data
-ProductSerializer(product)
-ProductSerializer(products, many=True)
+class ProductSerializer(serializers.ModelSerializer):
 
-# 3. Update: instance + data  →  save() calls update()
-ProductSerializer(product, data=request.data, partial=partial)
+    class Meta:
+        model = Product
+        fields = '__all__'
+
+    def validate_image(self, value):
+
+        # Check image size (maximum 2 MB)
+        if value.size > 2 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Image size should not exceed 2 MB"
+            )
+
+        # Check image extension
+        allowed_extensions = ['jpg', 'jpeg', 'png']
+
+        extension = value.name.split('.')[-1].lower()
+
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Only JPG, JPEG and PNG images are allowed"
+            )
+
+        return value
 `}</Code>
       <ul>
-        <li><strong>Only data</strong> → <code>save()</code> creates a new product.</li>
-        <li><strong>An existing product + data</strong> → <code>save()</code> updates that product.</li>
-        <li><strong>Only a product</strong> → nothing to save; read <code>serializer.data</code> to get JSON.</li>
+        <li><strong><code>class Meta</code>:</strong> Connects the serializer to a Django model.</li>
+        <li><strong><code>model = Product</code>:</strong> Reads field definitions (<code>name</code>, <code>description</code>, <code>price</code>, <code>image</code>, <code>created_at</code>) from <code>products/models.py</code>.</li>
+        <li><strong><code>fields = '__all__'</code>:</strong> Exposes every model field; auto-generated fields (<code>id</code>, <code>created_at</code>) are read-only.</li>
+        <li><strong><code>validate_image()</code>:</strong> Adds our project’s image rules (maximum 2 MB, only <code>jpg</code>, <code>jpeg</code>, or <code>png</code>).</li>
       </ul>
-      <p>The project’s actual serializers are explained in <L to="backend/serializers">Serializers and validation</L>.</p>
 
-      <H2>API views</H2>
-      <H3>What is an API view?</H3>
-      <p>
-        An <strong>API view</strong> is the function that runs when a request reaches a URL. It is like a manager: it asks the
-        serializer to check the data, saves it, and sends back a response.
-      </p>
-      <Code lang="python" file="backend/products/views.py" code={CODE.createProduct} mark={['@api_view', '@permission_classes', '@parser_classes']} />
-
-      <H3>The important parts</H3>
+      <H2>Serializer validation</H2>
+      <p>Before saving incoming data to SQLite, views use four essential serializer methods and attributes:</p>
       <ul>
-        <li><strong><code>@api_view(['POST'])</code></strong> turns the function into a DRF view and allows only POST.</li>
-        <li><strong><code>@permission_classes</code></strong> says who may call it (here: logged-in users).</li>
-        <li><strong><code>@parser_classes</code></strong> says which body formats it accepts (here: forms with files).</li>
-        <li><strong><code>request.data</code></strong> is the data the client sent, already parsed. No need to read raw JSON yourself.</li>
-        <li><strong><code>Response(data, status=…)</code></strong> sends data back as JSON with a status code.</li>
+        <li><strong><code>serializer.is_valid()</code>:</strong> Runs model field checks and <code>validate_image()</code>, returning <code>True</code> or <code>False</code>.</li>
+        <li><strong><code>serializer.validated_data</code>:</strong> Available after <code>is_valid()</code> passes; holds cleaned Python values (for example, <code>price</code> as a <code>Decimal</code>).</li>
+        <li><strong><code>serializer.errors</code>:</strong> Available when <code>is_valid()</code> returns <code>False</code>; holds field error messages (for example, <code>{'{"image": ["Image size should not exceed 2 MB"]}'}</code>).</li>
+        <li><strong><code>serializer.save()</code>:</strong> Writes the record to the database—creating a new row when given <code>data=request.data</code>, or updating when also given an existing <code>product</code> instance.</li>
       </ul>
+      <Code lang="python" file="How views.py validates and saves a product">{`
+serializer = ProductSerializer(data=request.data)
 
-      <H3>The pattern every write view follows</H3>
-      <Steps>
-        <li><strong>Build a serializer</strong>with <code>request.data</code>.</li>
-        <li><strong>Validate</strong>with <code>is_valid()</code>.</li>
-        <li><strong>Save</strong>with <code>save()</code>.</li>
-        <li><strong>Respond</strong>with the data and 201, or with the errors and 400.</li>
-      </Steps>
-      <Callout type="impl" title="Why function-based views?">
-        DRF also has shortcut classes (generic views, ViewSets) that hide these steps. This project writes each step by hand so
-        you can see exactly what happens. The views are explained one by one in <L to="backend/views">Function-based views</L>.
-      </Callout>
+if serializer.is_valid():
+    serializer.save()  # inserts a new Product using serializer.validated_data
+    return Response({"message": "Product created successfully", "data": serializer.data}, status=status.HTTP_201_CREATED)
 
-      <H2>Common mistakes</H2>
-      <Mistakes rows={[
-        [<code>You must call `.is_valid()` before calling `.save()`</code>, 'save() was called before checking the data.', 'Call is_valid() first.'],
-        [<>Error on <code>request.data</code></>, <>The function is missing <code>@api_view</code>.</>, <>Add <code>@api_view([...])</code> as the top decorator.</>],
-        ['A list endpoint crashes', <>A list was passed without <code>many=True</code>.</>, <code>ProductSerializer(products, many=True)</code>],
-        ['An update creates a new product', 'The existing product wasn’t passed to the serializer.', <code>ProductSerializer(product, data=…)</code>],
-      ]} />
+return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+`}</Code>
+      <p>See <L to="backend/serializers">Product Serializer and Validation</L> for full details on our project serializers.</p>
+
+      <H2>What are API views?</H2>
+      <p>
+        An <strong>API view</strong> is the Python function that receives a request for an endpoint, calls the serializer and
+        database, and returns an HTTP response. Unlike a normal Django view—which receives <code>HttpRequest</code>, reads
+        <code> request.POST</code> or raw JSON manually, and returns HTML <code>HttpResponse</code>—a DRF function-based view uses:
+      </p>
+      <ul>
+        <li><strong><code>@api_view([...])</code>:</strong> Marks the function as a DRF view and restricts it to the allowed HTTP methods (returning <Status code={405} /> for anything else).</li>
+        <li><strong><code>request.data</code>:</strong> Provides the incoming JSON or form/file data already parsed.</li>
+        <li><strong><code>Response(data, status=...)</code>:</strong> Converts the returned dictionary to JSON and sets the HTTP status code.</li>
+      </ul>
+      <Code lang="python" file="backend/products/views.py (create_product)" lines mark={['@api_view', 'request.data', 'Response(']}>{`
+from rest_framework import status
+from rest_framework.decorators import api_view, parser_classes, permission_classes
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from .serializers import ProductSerializer
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def create_product(request):
+
+    serializer = ProductSerializer(data=request.data)
+
+    if serializer.is_valid():
+        serializer.save()
+
+        return Response(
+            {
+                "message": "Product created successfully",
+                "data": serializer.data
+            },
+            status=status.HTTP_201_CREATED
+        )
+
+    return Response(
+        serializer.errors,
+        status=status.HTTP_400_BAD_REQUEST
+    )
+`}</Code>
+
+      <H2>How serializers and API views work together</H2>
+      <p>
+        When React sends a <code>POST /api/products/create/</code> request, the view controls the request flow and the serializer
+        handles validation and formatting:
+      </p>
+      <Figure
+        title="Create product flow (create_product + ProductSerializer)"
+        caption="The view passes request.data to ProductSerializer. Invalid requests stop at is_valid() with 400 Bad Request."
+      >
+        <Flow
+          title="Create product serializer and view flow"
+          boxW={330}
+          branchW={210}
+          stages={[
+            { title: '1. POST /api/products/create/', sub: 'Client sends product fields & image', tone: 'muted' },
+            { title: '2. create_product view', sub: 'Passes request.data to ProductSerializer', tone: 'accent' },
+            {
+              title: '3. serializer.is_valid()',
+              sub: 'Checks field rules & validate_image()',
+              tone: 'brass',
+              branch: { label: 'invalid', title: '400 Bad Request', sub: ['serializer.errors'] },
+            },
+            { title: '4. serializer.save()', sub: 'Saves Product row to SQLite & image to media/' },
+            { title: '5. DRF Response', sub: '201 Created { message, data: serializer.data }', tone: 'accent' },
+          ]}
+        />
+      </Figure>
+      <p>
+        For <code>GET /api/products/</code>, the flow works in reverse: <code>get_products</code> loads
+        <code> Product.objects.all()</code>, passes the queryset to <code>ProductSerializer(products, many=True)</code> to convert
+        each product into JSON-ready dictionaries, and returns <code>Response(..., status=status.HTTP_200_OK)</code>.
+      </p>
     </>
   );
 }
@@ -304,34 +657,91 @@ ProductSerializer(product, data=request.data, partial=partial)
 function AuthVsAuthz() {
   return (
     <>
-      <H2>Two different questions</H2>
-      <Compare
-        left={{ title: 'Authentication: who are you?', body: <p>Checking identity. Here, DRF reads the token and finds the user. If it fails: <strong>401</strong>.</p> }}
-        right={{ title: 'Authorization: what may you do?', body: <p>Checking access. Permission rules decide if this user may continue. If they fail: <strong>403</strong> (or 401 if you aren’t logged in).</p> }}
-      />
-      <Callout type="analogy">
-        At a hotel, the front desk checks your ID and gives you a key card. That’s authentication. The key card opens your
-        room but not other rooms. That’s authorization.
-      </Callout>
+      <H2>What is Authentication?</H2>
+      <p>
+        <strong>Authentication</strong> means proving <em>who you are</em>. Without authentication, the API cannot tell users
+        apart—anyone on the internet could read, create, edit, or delete products anonymously.
+      </p>
+      <p>
+        In our project, you authenticate once at <code>POST /api/login/</code>, where Django’s <code>authenticate()</code> checks
+        your username and password against the database. Once verified, the backend uses <strong>JWT (JSON Web Token)
+        authentication</strong>—signed tokens that let every later API request identify the user without server-side sessions:
+      </p>
+      <ul>
+        <li><strong>Access token:</strong> A short-lived JWT (10 minutes in our settings) returned in JSON at login. React keeps it in memory and sends it in the <code>Authorization: Bearer &lt;token&gt;</code> header so <code>JWTAuthentication</code> sets <code>request.user</code>.</li>
+        <li><strong>Refresh token:</strong> A longer-lived JWT (1 day) stored in an <code>HttpOnly</code> cookie, used only at <code>POST /api/token/refresh/</code> to get a fresh access token when the current one expires.</li>
+      </ul>
 
-      <H2>How this project sets them up</H2>
-      <p>The defaults are in <code>settings.py</code> and apply to every view:</p>
+      <H2>What is Authorization?</H2>
+      <p>
+        <strong>Authorization</strong> means deciding <em>what you are allowed to do</em> after the backend knows who you are.
+        Authentication alone is not enough because knowing a user’s identity does not automatically define which endpoints or
+        actions they are permitted to use.
+      </p>
+      <p>
+        In DRF, authorization is enforced by <strong>permission classes</strong>. Our project configures defaults for every view in
+        <code> backend/config/settings.py</code>:
+      </p>
       <Code lang="python" file="backend/config/settings.py" code={CODE.restFramework} mark={['JWTAuthentication', 'IsAuthenticated']} />
       <ul>
-        <li><code>JWTAuthentication</code>: find the user from the access token in the <code>Authorization</code> header.</li>
-        <li><code>IsAuthenticated</code>: by default, only logged-in users are allowed.</li>
-        <li><code>DEFAULT_THROTTLE_RATES</code>: a limit on login attempts, used by the login view.</li>
+        <li><strong><code>JWTAuthentication</code>:</strong> Identifies the user from the Bearer access token.</li>
+        <li><strong><code>IsAuthenticated</code>:</strong> Grants access only when <code>request.user</code> is a logged-in user, protecting every product endpoint by default. (Note: any logged-in user can currently manage all products; see <L to="best-practices/improvements" s="permissions">Permissions</L>.)</li>
       </ul>
       <p>
-        Every product endpoint uses these defaults, so all of them need a valid access token. The authentication endpoints
-        (<code>/api/csrf/</code>, <code>/api/register/</code>, <code>/api/login/</code>, <code>/api/token/refresh/</code>,
-        <code>/api/logout/</code>) are open to everyone and protected in other ways; see <L to="authentication/settings" s="rest-framework">Authentication Settings</L>.
+        Public endpoints like <code>/api/login/</code> and <code>/api/register/</code> turn these defaults off with
+        <code> @authentication_classes([])</code> and <code>@permission_classes([AllowAny])</code> so users who are not logged in yet
+        can sign in or create an account.
       </p>
 
-      <H2>What’s not covered yet</H2>
+      <H2>Authentication vs Authorization</H2>
       <p>
-        <code>IsAuthenticated</code> only checks that you are logged in. Any logged-in user can edit or delete <em>any</em> product.
-        See <L to="best-practices/improvements" s="permissions">Permissions</L> for how to change that.
+        An everyday example is checking into a hotel: the front desk verifies your ID and hands you a key card
+        (<strong>authentication</strong>—<em>who are you?</em>), and the door lock checks whether that key card may open a given
+        room (<strong>authorization</strong>—<em>what are you allowed to do?</em>).
+      </p>
+      <Table
+        head={['', 'Authentication', 'Authorization']}
+        rows={[
+          ['Question', 'Who are you?', 'What are you allowed to do?'],
+          ['When it runs', 'First, before permission checks', 'Right after authentication identifies the user'],
+          ['Everyday example', 'Showing your ID at a hotel front desk', 'Your key card opening your room (and not others)'],
+          ['In Product Catalogue', <>Verifying username/password at <code>/api/login/</code> or checking the Bearer JWT on each request</>, <><code>IsAuthenticated</code> allowing only logged-in users to access <code>/api/products/</code> routes (<code>AllowAny</code> on login/register)</>],
+          ['If it fails', <><Status code={401} /> (invalid password, missing or expired token)</>, <><Status code={401} /> when not logged in, or <Status code={403} /> when a logged-in user is denied</>],
+        ]}
+      />
+
+      <H2>How they work together</H2>
+      <p>Here is how authentication and authorization work together when a user signs in and calls a protected endpoint like <code>GET /api/products/</code>:</p>
+      <Chain
+        label="Auth and permission flow"
+        items={['POST /api/login/', 'Verify credentials', 'Return JWT tokens', 'GET /api/products/ + Bearer', 'JWTAuthentication', 'IsAuthenticated', '200 OK JSON']}
+      />
+      <Steps>
+        <li><strong>User sends login credentials:</strong> React posts <code>username</code> and <code>password</code> to <code>POST /api/login/</code>.</li>
+        <li><strong>Backend verifies credentials:</strong> <code>authenticate()</code> checks the password against Django’s <code>User</code> table.</li>
+        <li><strong>Backend returns JWT tokens:</strong> The login view returns the access token in JSON and sets the refresh token in an <code>HttpOnly</code> cookie.</li>
+        <li><strong>Frontend sends the access token:</strong> React requests <code>GET /api/products/</code> with <code>Authorization: Bearer &lt;access&gt;</code>.</li>
+        <li><strong>DRF authenticates the token:</strong> <code>JWTAuthentication</code> validates the signature and expiry, attaching the user to <code>request.user</code>.</li>
+        <li><strong>Permission checks access:</strong> <code>IsAuthenticated</code> confirms a valid user is attached to the request.</li>
+        <li><strong>API returns response or error:</strong> If checks pass, <code>get_products</code> returns <Status code={200} /> JSON; if missing or invalid, DRF stops and returns an error.</li>
+      </Steps>
+
+      <H2>Common HTTP responses</H2>
+      <ul>
+        <li>
+          <strong><Status code={401} /> Unauthorized:</strong> Authentication is missing, invalid, or expired—for example, calling
+          <code> /api/products/</code> without a Bearer token, sending an expired access token, or entering a wrong password at
+          <code> /api/login/</code>.
+        </li>
+        <li>
+          <strong><Status code={403} /> Forbidden:</strong> The server understood the request, but access is not permitted. In our
+          project, you see <code>403</code> when a CSRF check fails on <code>login/</code>, <code>token/refresh/</code>, or
+          <code> logout/</code> (or in apps with stricter permission rules when a logged-in user lacks permission for a resource).
+        </li>
+      </ul>
+      <p>
+        The full JWT setup—including token rotation, cookies, and CSRF checks—is explained step by step in{' '}
+        <L to="authentication/settings">Authentication Settings</L>.
       </p>
     </>
   );
@@ -339,11 +749,11 @@ function AuthVsAuthz() {
 
 export default [
   { slug: 'core-concepts/django-vs-drf', group: GROUP, title: 'Django, DRF and the Request Lifecycle', nav: 'Django vs DRF & lifecycle', Body: DjangoVsDrf,
-    lede: 'What DRF adds to Django, and the checkpoints every request passes through.' },
+    lede: 'What DRF adds to Django, and the full journey of a request from the React app through Django and back.' },
   { slug: 'core-concepts/http', group: GROUP, title: 'REST, HTTP and JSON', nav: 'REST, HTTP & JSON', Body: HttpBasics,
-    lede: 'The basic vocabulary of every API call: REST, methods, status codes and JSON.' },
+    lede: 'The basic vocabulary of every API call: REST, HTTP, methods, status codes and JSON, and how they work together.' },
   { slug: 'core-concepts/serializers-and-views', group: GROUP, title: 'Serializers and API Views', Body: SerializersAndViews,
     lede: 'The two building blocks of every endpoint: serializers check and convert data, views handle the request.' },
   { slug: 'core-concepts/auth-vs-authz', group: GROUP, title: 'Authentication vs Authorization', Body: AuthVsAuthz,
-    lede: 'Who you are versus what you may do, and how the project sets up both.' },
+    lede: 'Who you are versus what you may do, why we need both, and how the project sets them up.' },
 ];

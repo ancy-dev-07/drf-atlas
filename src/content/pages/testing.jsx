@@ -135,8 +135,8 @@ function TestingTheApi() {
 }
 
 export default [
-  { slug: 'testing/thunder-client-setup', group: GROUP, title: 'Thunder Client Setup', nav: 'Setup & requests', Body: Setup,
+  { slug: 'testing/thunder-client-setup', group: GROUP, title: 'Thunder Client Setup', nav: '9a. Thunder Client setup', Body: Setup,
     lede: 'Install Thunder Client and learn to build requests: methods, access tokens, JSON and file uploads.' },
-  { slug: 'testing/testing-the-api', group: GROUP, title: 'Testing the API', nav: 'Testing every endpoint', Body: TestingTheApi,
+  { slug: 'testing/testing-the-api', group: GROUP, title: 'Testing the API', nav: '9b. Testing the CRUD API', Body: TestingTheApi,
     lede: 'A step-by-step test plan for every product endpoint, with the result you should see.' },
 ];

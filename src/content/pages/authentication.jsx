@@ -12,6 +12,11 @@ const VIEWS = 'backend/products/views.py';
 function Settings() {
   return (
     <>
+      <Callout type="impl" title="Part 2: Authentication, complete this first">
+        Part 1 created the project. Before any product code is written, we build the whole login system in this order:
+        settings → registration serializer and view → CSRF helpers → login → JWT tokens → refresh → logout → URLs →
+        protecting endpoints → testing. Product CRUD (Part 3) starts only after that.
+      </Callout>
       <p>This page explains every setting in <code>{SETTINGS}</code> that authentication uses, in the order they appear in the file.</p>
 
       <H2>Installed apps and middleware</H2>
@@ -320,6 +325,40 @@ function LoginRefreshLogout() {
 `}</Code>
       <p><code>str(refresh.access_token)</code> and <code>str(refresh)</code> turn the token objects into the text form (<code>eyJ…</code>) that can be sent.</p>
 
+      <H2>JWT access and refresh tokens</H2>
+      <H3>What is a JWT?</H3>
+      <p>
+        A <strong>JWT</strong> (JSON Web Token) is a piece of text in three parts separated by dots: a header, a
+        <strong> payload</strong> (the data) and a <strong>signature</strong>. Simple JWT signs the token with Django’s
+        <code> SECRET_KEY</code>. If anyone changes even one letter of the payload, the signature no longer matches and Django
+        rejects the token. That is why the server can trust a token without looking it up in the database.
+      </p>
+      <p>The payload of the tokens <code>RefreshToken.for_user(user)</code> creates contains:</p>
+      <Table head={['Claim', 'Meaning']} rows={[
+        [<code>token_type</code>, <><code>"access"</code> or <code>"refresh"</code>. An access token can’t be used as a refresh token, and the other way round.</>],
+        [<code>user_id</code>, 'The id of the user who logged in. This is how Django knows who sent a request.'],
+        [<code>exp</code>, <>When the token expires (10 minutes or 1 day, from <code>SIMPLE_JWT</code>).</>],
+        [<code>iat</code>, 'When the token was issued.'],
+        [<code>jti</code>, 'A unique id for the token. The blacklist uses it to remember used refresh tokens.'],
+      ]} />
+      <Callout type="warning">The payload is only encoded, not encrypted. Anyone holding a token can read it, so never put a password or secret data in it.</Callout>
+
+      <H3>Two tokens, two jobs</H3>
+      <Table head={['', 'Access token', 'Refresh token']} rows={[
+        ['Job', 'Proves who you are on every product request', 'Gets a new access token when the old one expires'],
+        ['Lifetime', '10 minutes', '1 day'],
+        ['Sent by login in', <>the JSON body (<code>"access"</code>)</>, <>an <strong>HttpOnly cookie</strong> (<code>refresh_token</code>)</>],
+        ['Kept by the frontend in', <>a variable in <code>api.js</code> (memory only)</>, 'the browser’s cookie store; JavaScript cannot read it'],
+        ['Sent back to Django as', <>the header <code>Authorization: Bearer &lt;access&gt;</code></>, <>the cookie, automatically by the browser, only to <code>/api/</code> URLs</>],
+        ['Checked by', <><code>JWTAuthentication</code> on product views</>, <><code>refresh_access_token</code> and <code>logout</code></>],
+      ]} />
+      <H3>Why our project splits them this way</H3>
+      <ul>
+        <li><strong>The access token is short-lived and kept in memory.</strong> If it leaks, it stops working within 10 minutes. It is never saved to <code>localStorage</code>, where any script on the page could read it.</li>
+        <li><strong>The refresh token is long-lived, so it is hidden in an HttpOnly cookie.</strong> JavaScript, including any malicious script, cannot read it. The browser sends it by itself.</li>
+        <li><strong>Because the browser sends the cookie by itself,</strong> another website could try to trigger a refresh or logout. That is why these views check a CSRF token (see <L to="authentication/csrf-and-cookies">CSRF and Cookie Helpers</L>).</li>
+      </ul>
+
       <H2>refresh_access_token</H2>
       <Code lang="python" file={VIEWS} code={AUTH.refresh} lines />
       <Steps>
@@ -344,19 +383,9 @@ function LoginRefreshLogout() {
         Logout blacklists the refresh token, not the access token. An access token that was already issued stays valid until its 10
         minutes end. The frontend forgets it at logout, so it is not sent again.
       </Callout>
-
-      <H2>How product endpoints check the access token</H2>
       <p>
-        The product views have <code>@permission_classes([IsAuthenticated])</code> and use the default
-        <code> JWTAuthentication</code>. Before a product view runs, DRF does this:
+        The views exist, but no URL reaches them yet. Next: <L to="authentication/urls">URL routing and authentication URLs</L>.
       </p>
-      <Steps>
-        <li><strong>Read the header</strong><code>JWTAuthentication</code> looks for <code>Authorization: Bearer &lt;token&gt;</code>. No header: the user is anonymous.</li>
-        <li><strong>Check the token</strong>It checks the signature (made with <code>SECRET_KEY</code>), the expiry, and that it is an <em>access</em> token. If not: <Status code={401} /> <code>"Given token not valid for any token type"</code>.</li>
-        <li><strong>Load the user</strong>It reads <code>user_id</code> from the token and puts that user in <code>request.user</code>.</li>
-        <li><strong>Check permission</strong><code>IsAuthenticated</code> lets the request through only if there is a user. Anonymous: <Status code={401} /> <code>"Authentication credentials were not provided."</code></li>
-      </Steps>
-      <p>The server stores no session for this. The signed token is the proof.</p>
     </>
   );
 }
@@ -365,12 +394,46 @@ function LoginRefreshLogout() {
 function Urls() {
   return (
     <>
+      <H2>What is URL routing?</H2>
+      <p>
+        When a request arrives, Django must decide which view handles it. <strong>URL routing</strong> is the list of rules for that:
+        “if the URL looks like this, call that function”. The list is called <code>urlpatterns</code>.
+      </p>
+      <p>
+        This project has two URL files: one for the whole project (<code>config/urls.py</code>), one for the products app
+        (<code>products/urls.py</code>). The authentication views are the first views we connect.
+      </p>
+
+      <H2>How Django finds a view</H2>
+      <p>Example: <code>POST /api/login/</code></p>
+      <Steps>
+        <li><strong>Project URLs</strong><code>config/urls.py</code> (named by <code>ROOT_URLCONF</code> in settings) sees <code>api/</code> and passes the rest (<code>login/</code>) to the app.</li>
+        <li><strong>App URLs</strong><code>products/urls.py</code> matches <code>login/</code>.</li>
+        <li><strong>Call the view</strong>Django runs <code>login(request)</code>.</li>
+        <li><strong>No match</strong>Django returns a 404 page.</li>
+      </Steps>
+
+      <H2>Project URLs</H2>
+      <Code lang="python" file="backend/config/urls.py" code={CODE.rootUrls} lines mark={["path('api/'", 'static(']} />
+      <ul>
+        <li><code>admin</code>: Django’s admin site. <code>path</code> creates a URL rule; <code>include</code> hands a URL prefix to another URL file.</li>
+        <li><code>settings</code>, <code>static</code>: used to serve uploaded images.</li>
+        <li><code>path('admin/', …)</code>: the Django admin.</li>
+        <li><code>path('api/', include('products.urls'))</code>: every URL starting with <code>api/</code> goes to the products app.</li>
+        <li><code>if settings.DEBUG: urlpatterns += static(…)</code>: serves files from <code>MEDIA_ROOT</code> at <code>/media/…</code>, only while <code>DEBUG</code> is on. Product images use this in Part 3.</li>
+      </ul>
+
       <H2>Authentication routes</H2>
+      <p>
+        <code>products/urls.py</code> holds every <code>/api/</code> route. The final file is shown below: the five authentication routes
+        come first, and the five product routes are added below them in <L to="backend/urls">Part 3</L>.
+      </p>
       <Code lang="python" file="backend/products/urls.py" code={CODE.appUrls} lines mark={["path('csrf/", "path('register/", "path('login/", "path('token/refresh/", "path('logout/"]} />
       <ul>
         <li>The five authentication views are imported from <code>views.py</code> together with the product views.</li>
         <li>Each <code>path()</code> connects a URL to a view function. The <code>name</code> is a label for the route.</li>
-        <li><code>config/urls.py</code> includes this file under <code>api/</code>, so every route starts with <code>/api/</code> (see <L to="backend/urls">URL Routing</L>).</li>
+        <li><code>config/urls.py</code> includes this file under <code>api/</code>, so every route starts with <code>/api/</code> (see <L to="authentication/urls" s="project-urls">Project URLs</L> above).</li>
+        <li>Always end URLs with <code>/</code>. A POST to a URL without the trailing slash fails.</li>
       </ul>
 
       <H2>Endpoint summary</H2>
@@ -387,10 +450,106 @@ function Urls() {
 }
 
 /* ------------------------------------------------------------------ */
+function ProtectingAndTesting() {
+  return (
+    <>
+      <p>
+        Login now creates tokens. This page explains how DRF uses the access token to protect endpoints, and how to test every
+        authentication endpoint before any product code exists.
+      </p>
+
+      <H2>JWT authentication and permissions</H2>
+      <p>Two settings in <L to="authentication/settings" s="rest-framework">REST_FRAMEWORK</L> do the work for every view:</p>
+      <Table head={['Setting', 'Job', 'Answers']} rows={[
+        [<code>DEFAULT_AUTHENTICATION_CLASSES</code>, <><code>JWTAuthentication</code> turns the access token into <code>request.user</code>.</>, 'Who is this?'],
+        [<code>DEFAULT_PERMISSION_CLASSES</code>, <><code>IsAuthenticated</code> lets the request in only if there is a user.</>, 'May they continue?'],
+      ]} />
+
+      <H2>How product endpoints check the access token</H2>
+      <p>
+        The product views have <code>@permission_classes([IsAuthenticated])</code> and use the default
+        <code> JWTAuthentication</code>. Before a product view runs, DRF does this:
+      </p>
+      <Steps>
+        <li><strong>Read the header</strong><code>JWTAuthentication</code> looks for <code>Authorization: Bearer &lt;token&gt;</code>. No header: the user is anonymous.</li>
+        <li><strong>Check the token</strong>It checks the signature (made with <code>SECRET_KEY</code>), the expiry, and that it is an <em>access</em> token. If not: <Status code={401} /> <code>"Given token not valid for any token type"</code>.</li>
+        <li><strong>Load the user</strong>It reads <code>user_id</code> from the token and puts that user in <code>request.user</code>.</li>
+        <li><strong>Check permission</strong><code>IsAuthenticated</code> lets the request through only if there is a user. Anonymous: <Status code={401} /> <code>"Authentication credentials were not provided."</code></li>
+      </Steps>
+      <p>The server stores no session for this. The signed token is the proof.</p>
+
+      <H2>Protecting API endpoints</H2>
+      <p>Our project uses three tools to decide which endpoints are open and which are protected:</p>
+      <Table head={['Tool', 'Effect', 'Used on']} rows={[
+        [<>The default <code>IsAuthenticated</code> in settings</>, 'Every view requires login, unless the view says otherwise. A new view you forget to configure is protected, not open.', 'Every view'],
+        [<code>@permission_classes([IsAuthenticated])</code>, 'The same rule, written on the view itself, so the reader can see it without opening settings.py.', 'The five product views (Part 3)'],
+        [<><code>@permission_classes([AllowAny])</code> + <code>@authentication_classes([])</code></>, <>Opens the view to everyone and skips token checking, so an expired <code>Authorization</code> header can’t block it.</>, <><code>get_csrf_token</code>, <code>register</code>, <code>login</code>, <code>refresh_access_token</code>, <code>logout</code></>],
+      ]} />
+      <p>An open view looks like this:</p>
+      <Code lang="python" file={VIEWS} code={AUTH.getCsrfToken} mark={['@authentication_classes([])', '@permission_classes([AllowAny])']} />
+      <p>A protected view looks like this. Every product view in Part 3 follows the same pattern:</p>
+      <Code lang="python" file={VIEWS} code={CODE.getProducts} mark={['@permission_classes([IsAuthenticated])']} />
+      <Callout type="note">
+        Opening a view to everyone doesn’t mean it is unprotected. Login has a rate limit and a CSRF check, refresh and logout
+        have a CSRF check, and registration validates every field.
+      </Callout>
+
+      <H2>Testing the authentication APIs</H2>
+      <p>
+        Test the authentication endpoints with Thunder Client before writing any product code. If you haven’t installed it, follow
+        <L to="testing/thunder-client-setup"> Thunder Client setup</L> first. Thunder Client keeps the cookies it receives
+        (<code>csrftoken</code> and <code>refresh_token</code>) and sends them back, just like a browser.
+      </p>
+      <p>
+        For every <code>POST</code> except register, add the header <code>X-CSRFToken</code> with the <code>csrfToken</code> value from
+        test 1. Run the tests in order:
+      </p>
+      <Table head={['#', 'Request', 'What to send', 'Expect']} rows={[
+        ['1', <><Method m="GET" /> <code>/api/csrf/</code></>, '—', <><Status code={200} /> <code>{'{"csrfToken": "…"}'}</code></>],
+        ['2', <><Method m="POST" /> <code>/api/register/</code></>, <>JSON: <code>username</code>, <code>email</code>, <code>password</code></>, <><Status code={201} /> “User registered successfully” and the user (no password)</>],
+        ['3', <><Method m="POST" /> <code>/api/register/</code></>, 'The same JSON again', <><Status code={400} /> “A user with that username already exists.” and the same for email</>],
+        ['4', <><Method m="POST" /> <code>/api/register/</code></>, <>A new user with password <code>12345678</code></>, <><Status code={400} /> “This password is too common.” “This password is entirely numeric.”</>],
+        ['5', <><Method m="POST" /> <code>/api/login/</code></>, <>JSON: username, password, <em>without</em> the <code>X-CSRFToken</code> header</>, <><Status code={403} /> “CSRF Failed: CSRF token missing.”</>],
+        ['6', <><Method m="POST" /> <code>/api/login/</code></>, 'Wrong password', <><Status code={401} /> “Invalid username or password”</>],
+        ['7', <><Method m="POST" /> <code>/api/login/</code></>, 'Correct username and password', <><Status code={200} /> <code>message</code>, <code>access</code>, <code>user</code>; the Cookies tab shows <code>refresh_token</code></>],
+        ['8', <><Method m="POST" /> <code>/api/token/refresh/</code></>, 'No body', <><Status code={200} /> a new <code>access</code> and <code>user</code>; <code>refresh_token</code> is replaced</>],
+        ['9', <><Method m="POST" /> <code>/api/logout/</code></>, 'No body', <><Status code={200} /> “Logout successful”; the <code>refresh_token</code> cookie is removed</>],
+        ['10', <><Method m="POST" /> <code>/api/token/refresh/</code></>, 'No body, after logout', <><Status code={401} /> <code>"code": "refresh_token_missing"</code></>],
+        ['11', <><Method m="POST" /> <code>/api/login/</code></>, 'Send it 6 times within one minute', <><Status code={429} /> “Request was throttled…”</>],
+      ]} />
+      <ul>
+        <li>Test 8 proves rotation: the refresh token in the cookie changes every time.</li>
+        <li>The rate limit counts <em>every</em> login request from your IP address, including the failed ones in tests 5 and 6, so test 11 may trigger sooner.</li>
+        <li>Copy the <code>access</code> value from test 7: you will paste it as a Bearer token when you test the product endpoints in Part 3.</li>
+      </ul>
+      <p>
+        There is no protected endpoint to test yet. When Part 3 adds the product views, the tests for missing, broken and expired
+        access tokens are in <L to="testing/testing-the-api" s="testing-unauthorized-requests">Testing unauthorized requests</L>.
+      </p>
+      <Callout type="tip" title="Part 2 is done">
+        Authentication is complete. Next: <L to="backend/product-model">Part 3: Product CRUD</L>.
+      </Callout>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 function CompleteFlow() {
   return (
     <>
-      <p>This page follows one user through the whole system. Each step names the frontend code, the request, and the backend code. Details are on the pages linked.</p>
+      <p>
+        You have now built every frontend authentication file. This page shows how they all work together with the Django
+        backend, following one user through the whole system. Each step names the frontend code, the request, and the backend
+        code. Details are on the pages linked.
+      </p>
+      <Table head={['Frontend file', 'Its part in the flow']} rows={[
+        [<code>api.js</code>, 'Sends every request, adds the access token and CSRF token, refreshes an expired token.'],
+        [<code>authService.js</code>, 'One function per authentication endpoint.'],
+        [<code>AuthContext.jsx</code>, 'Keeps the logged-in user and offers login, register and logout to every component.'],
+        [<code>ProtectedRoute.jsx</code>, 'Sends visitors who are not logged in to /login.'],
+        [<><code>Register.jsx</code>, <code>Login.jsx</code></>, 'The forms. They call the context and show errors.'],
+        [<code>Navbar.jsx</code>, 'Shows who is logged in and the Log out button.'],
+      ]} />
       <CompleteWorkflowDiagram />
 
       <H2>1–3. Registration</H2>
@@ -412,7 +571,7 @@ function CompleteFlow() {
       <H2>7–8. Using protected endpoints</H2>
       <Steps>
         <li><strong>The frontend sends the access token</strong>The request interceptor in <code>api.js</code> adds <code>Authorization: Bearer &lt;access&gt;</code> to every request.</li>
-        <li><strong>The backend verifies it</strong><code>JWTAuthentication</code> checks the signature and expiry and loads the user; <code>IsAuthenticated</code> lets the request in. See <L to="authentication/login-refresh-logout" s="how-product-endpoints-check-the-access-token">How product endpoints check the access token</L>.</li>
+        <li><strong>The backend verifies it</strong><code>JWTAuthentication</code> checks the signature and expiry and loads the user; <code>IsAuthenticated</code> lets the request in. See <L to="authentication/protecting-and-testing" s="how-product-endpoints-check-the-access-token">How product endpoints check the access token</L>.</li>
       </Steps>
 
       <H2>9. When the access token expires</H2>
@@ -451,16 +610,18 @@ function CompleteFlow() {
 }
 
 export default [
-  { slug: 'authentication/settings', group: GROUP, title: 'Authentication Settings', nav: 'Settings', Body: Settings,
+  { slug: 'authentication/settings', group: GROUP, title: 'Authentication Settings', nav: '1. Authentication settings', Body: Settings,
     lede: 'Every setting in settings.py that registration, login and tokens depend on.' },
-  { slug: 'authentication/registration', group: GROUP, title: 'Registration', nav: 'Registration (serializer & view)', Body: Registration,
+  { slug: 'authentication/registration', group: GROUP, title: 'Registration', nav: '2–3. Registration serializer & view', Body: Registration,
     lede: 'How RegisterSerializer validates a new user and saves the password securely, and how the register view uses it.' },
-  { slug: 'authentication/csrf-and-cookies', group: GROUP, title: 'CSRF and Cookie Helpers', nav: 'Imports, CSRF & cookie helpers', Body: CsrfAndCookies,
+  { slug: 'authentication/csrf-and-cookies', group: GROUP, title: 'CSRF and Cookie Helpers', nav: '4. CSRF & cookie helpers', Body: CsrfAndCookies,
     lede: 'The imports and helper functions at the top of views.py that the authentication views share.' },
-  { slug: 'authentication/login-refresh-logout', group: GROUP, title: 'Login, Refresh and Logout', nav: 'Login, refresh & logout views', Body: LoginRefreshLogout,
-    lede: 'How the views create, renew and revoke tokens, and how product endpoints check the access token.' },
-  { slug: 'authentication/urls', group: GROUP, title: 'Authentication URLs', nav: 'URLs', Body: Urls,
-    lede: 'Which URL reaches which authentication view.' },
-  { slug: 'authentication/complete-flow', group: GROUP, title: 'The Complete Flow', nav: 'Complete flow', Body: CompleteFlow,
-    lede: 'Registration, login, protected requests, token refresh, logout and failures, step by step across frontend and backend.' },
+  { slug: 'authentication/login-refresh-logout', group: GROUP, title: 'Login, JWT Tokens, Refresh and Logout', nav: '5–8. Login, JWT, refresh & logout', Body: LoginRefreshLogout,
+    lede: 'How the views create, renew and revoke the JWT access and refresh tokens, and why the refresh token lives in an HttpOnly cookie.' },
+  { slug: 'authentication/urls', group: GROUP, title: 'URL Routing and Authentication URLs', nav: '9. URL routing & auth URLs', Body: Urls,
+    lede: 'How Django connects a URL to the right view, and which URL reaches which authentication view.' },
+  { slug: 'authentication/protecting-and-testing', group: GROUP, title: 'Protecting Endpoints and Testing Authentication', nav: '10–12. Protecting & testing', Body: ProtectingAndTesting,
+    lede: 'How JWT authentication and permissions protect endpoints, and how to test every authentication API.' },
+  { slug: 'authentication/complete-flow', group: GROUP, title: 'The Complete Authentication Flow', nav: 'G. Complete authentication flow', Body: CompleteFlow,
+    lede: 'How all the frontend authentication files work together with the Django backend: registration, login, protected requests, refresh, logout and failures.' },
 ];
